@@ -11,6 +11,9 @@ Statische Web-App ohne Server, ohne Anmeldung, ohne Build. Läuft nach dem erste
 | `staedte/bangkok.json` | Alle Daten zu Bangkok samt Quellen |
 | `staedte/bangkok-karte.json` | Hauptstraßen, Wasserflächen, Kanäle und Verlauf der Kanalboote für die Karte |
 | `marken.js` | Eigene Orte: Speicher, Sicherungsdatei, Import aus Google Takeout |
+| `hilfe.js`, `sprache.js` | Hilfe: Notruf, Regeln, Zeigebilder, Sätze, Zahlen, Anleitung. Kennt kein Land |
+| `laender/thailand.json` | Alle Landesinhalte samt Quellen und Stand |
+| `bilder.json` | Zeigebilder (Noto Emoji) |
 | `sw.js` | Offline-Speicher |
 
 ## Entwickeln
@@ -35,6 +38,16 @@ Fotos werden auf 1600 px verkleinert, Aufnahmedaten samt GPS fallen dabei weg. D
 
 Tarifarten: `fest`, `stationen`, `zonen` (Kern, Verlängerung, Deckel), `abschnitte`, `paar`, `spanne`, `offen`. `ca: true` heißt: nicht beim Betreiber belegt. Unbekannte Preise bleiben `offen` und erscheinen als „Preis vor Ort“.
 
+## Neues Land
+
+1. `laender/<id>.json` nach dem Muster von Thailand anlegen und in der Stadtdatei als `landDatei` eintragen. Fehlende Bilder in `bilder.json` ergänzen.
+2. Datei in `FILES` in `sw.js` eintragen.
+3. `sprache.js` bildet Zahlwörter nach thailändischer Regel. Andere Sprachen brauchen dort eine eigene Regel.
+
+Nummern und Regeln nur aus amtlichen oder sonst seriösen Quellen, jede mit Quelle und Stand (`npm test` prüft, dass eine Quelle da ist). Satzarten: `aussage`, `frage`, `kurz` (ohne Höflichkeitswort). `{ich}` wird je Sprecher ersetzt.
+
+Die thailändischen Texte hat noch kein Muttersprachler geprüft. Danach `sprache.geprueft` auf `true` setzen. Vorlesen nutzt die Stimme des Handys, es gibt keine Audiodateien.
+
 ## Grenzen
 
 - Fahr-, Geh- und Wartezeiten sind Schätzungen. Entfernungen sind Luftlinie.
@@ -50,3 +63,7 @@ Die App-Dateien liegen in IndexedDB, nicht im Cache-Speicher. Der Service Worker
 Koordinaten in `staedte/bangkok.json`: © OpenStreetMap-Mitwirkende, aufbereitet von der Travel Behavior Research Group, Chulalongkorn University ([TravBhv](https://github.com/pongsun-b/TravBhv)), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Die daraus abgeleiteten Punktdaten stehen unter derselben Lizenz.
 
 Straßen, Wasserflächen und Flussverlauf in `staedte/bangkok-karte.json` und `staedte/bangkok.json`: © OpenStreetMap-Mitwirkende, über [Overture Maps](https://docs.overturemaps.org/attribution/) (Ausgabe 2026-12-16.0), ebenfalls ODbL 1.0. Koordinaten der Ziele: überwiegend OpenStreetMap, einzelne von Hand gesetzt.
+
+## Lizenz der Zeigebilder
+
+`bilder.json`: Noto Emoji, © Google Inc., Apache-Lizenz 2.0, Text in `lizenzen/noto-emoji.txt`. Kommerzielle Nutzung ist erlaubt, der Lizenztext muss dabeibleiben.

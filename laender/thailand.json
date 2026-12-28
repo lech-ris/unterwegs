@@ -1,0 +1,1536 @@
+{
+ "id": "thailand",
+ "name": "Thailand",
+ "stand": "2026-12-28",
+ "sprache": {
+  "name": "Thai",
+  "code": "th-TH",
+  "geprueft": false,
+  "pruefung": "Kein Muttersprachler hat die Texte bisher geprüft. Die Lautschrift ist automatisch erzeugt und durchgesehen.",
+  "ich": {
+   "m": {
+    "th": "ผม",
+    "laut": "pǒm"
+   },
+   "w": {
+    "th": "ฉัน",
+    "laut": "tschǎn"
+   }
+  },
+  "hoeflich": {
+   "aussage": {
+    "m": {
+     "th": "ครับ",
+     "laut": "kráp"
+    },
+    "w": {
+     "th": "ค่ะ",
+     "laut": "kâ"
+    }
+   },
+   "frage": {
+    "m": {
+     "th": "ครับ",
+     "laut": "kráp"
+    },
+    "w": {
+     "th": "คะ",
+     "laut": "ká"
+    }
+   }
+  },
+  "hoeflichText": "Im Thailändischen hängt das höfliche Schlusswort davon ab, wer spricht: Männer sagen „kráp“, Frauen „kâ“, in Fragen „ká“.",
+  "lautText": [
+   "Zeichen über dem Vokal zeigen den Ton: à tief, â fallend, á hoch, ǎ steigend. Ohne Zeichen: mittel.",
+   "Doppelte Vokale lang sprechen, s immer scharf, w wie im Englischen, j wie in „ja“.",
+   "dt und bp klingen zwischen d und t, zwischen b und p."
+  ],
+  "bitteTippen": "กรุณาแตะคำตอบ",
+  "bitteZahl": "กรุณาใส่ตัวเลข"
+ },
+ "notruf": [
+  {
+   "nummer": "1669",
+   "name": "Rettungsdienst",
+   "bild": "ambulance",
+   "text": "Kostenlos, rund um die Uhr",
+   "quellen": [
+    "nation",
+    "uk",
+    "au"
+   ]
+  },
+  {
+   "nummer": "191",
+   "name": "Polizei",
+   "bild": "police-car",
+   "text": "Allgemeiner Notruf",
+   "quellen": [
+    "nation",
+    "uk",
+    "au"
+   ]
+  },
+  {
+   "nummer": "1155",
+   "name": "Touristenpolizei",
+   "bild": "police-officer",
+   "text": "Rund um die Uhr, mehrere Sprachen",
+   "quellen": [
+    "nation",
+    "aa",
+    "uk"
+   ]
+  },
+  {
+   "nummer": "199",
+   "name": "Feuerwehr",
+   "bild": "fire-engine",
+   "text": "Feuer und Bergung",
+   "quellen": [
+    "uk",
+    "au"
+   ]
+  }
+ ],
+ "nummern": [
+  {
+   "nummer": "1784",
+   "name": "Katastrophenwarnung",
+   "text": "Rund um die Uhr, auch Englisch",
+   "quellen": [
+    "aa"
+   ]
+  },
+  {
+   "nummer": "1441",
+   "name": "Online-Betrug melden",
+   "text": "Für Betrug bei Buchung, Anruf oder Überweisung",
+   "quellen": [
+    "nation"
+   ]
+  },
+  {
+   "nummer": "1193",
+   "name": "Autobahnpolizei",
+   "text": "Unfall oder Panne auf Fernstraßen",
+   "quellen": [
+    "nation",
+    "th"
+   ]
+  },
+  {
+   "nummer": "1178",
+   "name": "Einwanderungsbehörde",
+   "text": "Visum und Aufenthalt. Angabe von 2023",
+   "quellen": [
+    "th"
+   ]
+  },
+  {
+   "nummer": "1672",
+   "name": "Touristeninformation",
+   "text": "Tourismusbehörde TAT. Angabe von 2023",
+   "quellen": [
+    "th"
+   ]
+  }
+ ],
+ "botschaften": [
+  {
+   "land": "Deutschland",
+   "adresse": "9 South Sathorn Road, Bangkok 10120",
+   "nummern": [
+    [
+     "Botschaft",
+     "+6622879000",
+     "+66 2 287 9000"
+    ],
+    [
+     "Notfall außerhalb der Bürozeit",
+     "+66818456224",
+     "+66 81 845 6224"
+    ]
+   ],
+   "quellen": [
+    "aa2"
+   ]
+  },
+  {
+   "land": "Österreich",
+   "adresse": "Q House Lumpini, Unit 1801, South Sathorn Road, Bangkok",
+   "nummern": [
+    [
+     "Außenministerium Wien, 24 Stunden",
+     "+431901154411",
+     "+43 1 90115 4411"
+    ],
+    [
+     "Botschaft",
+     "+6621056700",
+     "+66 2 105 6700"
+    ]
+   ],
+   "text": "Andere Verzeichnisse nennen für die Botschaft die Endziffern 6710. Im Notfall zuerst Wien anrufen.",
+   "quellen": [
+    "oe",
+    "eu",
+    "thb"
+   ]
+  },
+  {
+   "land": "Schweiz",
+   "adresse": "35 North Wireless Road, Bangkok",
+   "nummern": [
+    [
+     "Helpline EDA, 24 Stunden",
+     "+41584653333",
+     "+41 58 465 33 33"
+    ],
+    [
+     "Botschaft",
+     "+6626746900",
+     "+66 2 674 6900"
+    ]
+   ],
+   "text": "Die Botschaftsnummer stammt vom thailändischen Regierungsportal, nicht vom EDA.",
+   "quellen": [
+    "eda",
+    "thb"
+   ]
+  }
+ ],
+ "karten": [
+  {
+   "name": "Deutschland: Sperr-Notruf",
+   "nummern": [
+    [
+     "Aus dem Ausland",
+     "+493040504050",
+     "+49 30 4050 4050"
+    ]
+   ],
+   "text": "Gilt nur, wenn deine Bank angeschlossen ist.",
+   "quellen": [
+    "sperr"
+   ]
+  },
+  {
+   "name": "Österreich und Schweiz",
+   "nummern": [],
+   "text": "Es gilt die Nummer deines Kartenanbieters. Sie steht in der Banking-App und oft auf der Karte. Am besten vor der Reise ins Handy speichern.",
+   "quellen": [
+    "oek"
+   ]
+  }
+ ],
+ "regeln": [
+  {
+   "titel": "Rechtliches",
+   "punkte": [
+    {
+     "titel": "E-Zigaretten und Vapes",
+     "text": "Komplett verboten, auch Besitz für den Eigenbedarf. Es drohen bis zu 5 Jahre Haft oder hohe Geldstrafen. Nicht mitbringen, nicht kaufen.",
+     "quellen": [
+      "aa",
+      "au"
+     ],
+     "ernst": true
+    },
+    {
+     "titel": "Drogen und Cannabis",
+     "text": "Drogen werden sehr hart bestraft, bei einzelnen Delikten bis zur Todesstrafe. Cannabis ist nur medizinisch mit ärztlichem Rezept erlaubt, Konsum in der Öffentlichkeit ist verboten.",
+     "quellen": [
+      "aa"
+     ],
+     "ernst": true
+    },
+    {
+     "titel": "Königshaus",
+     "text": "Abfällige Äußerungen über das Königshaus sind strafbar, bis zu 15 Jahre Haft pro Tat. Das gilt auch für Geteiltes in sozialen Netzwerken.",
+     "quellen": [
+      "aa",
+      "au"
+     ],
+     "ernst": true
+    },
+    {
+     "titel": "Ausweis",
+     "text": "Immer dabeihaben. Eine Kopie des Reisepasses reicht, wenn auch die Seite mit Visum oder Einreisestempel kopiert ist.",
+     "quellen": [
+      "aa"
+     ]
+    },
+    {
+     "titel": "Aufenthalt",
+     "text": "Ohne Visum sind seit 15.09.2026 höchstens 30 Tage erlaubt. Maßgeblich für dich ist das Datum im Einreisestempel. Verlängerung vor Ablauf bei der Einwanderungsbehörde beantragen. Die Quelle gilt für deutsche Staatsangehörige; mit anderem Pass beim eigenen Außenministerium prüfen.",
+     "quellen": [
+      "aa"
+     ]
+    },
+    {
+     "titel": "Alkohol",
+     "text": "Ab 20 Jahren. Verkauf in der Regel von 11 bis 24 Uhr. Verboten unter anderem in Tempeln, Parks, an Tankstellen und im öffentlichen Verkehr. An buddhistischen Feiertagen und Wahltagen kann der Verkauf verboten sein.",
+     "quellen": [
+      "tat",
+      "aa"
+     ]
+    },
+    {
+     "titel": "Rauchen",
+     "text": "An mehreren Touristenstränden verboten, zum Beispiel Pattaya, Hua Hin, Phuket und Samui. Es drohen bis zu 1 Jahr Haft oder 100.000 Baht Strafe.",
+     "quellen": [
+      "aa"
+     ]
+    },
+    {
+     "titel": "Auto und Roller",
+     "text": "Nötig sind der eigene Führerschein für die Fahrzeugklasse und der internationale Führerschein. Es gilt Helmpflicht. Leihroller sind teils nicht versichert, vorher zeigen lassen. Die Quelle gilt für deutsche Führerscheine; bei anderen beim eigenen Automobilklub fragen.",
+     "quellen": [
+      "aa"
+     ]
+    },
+    {
+     "titel": "Drohnen",
+     "text": "Vor dem Flug registrieren. Ohne Registrierung drohen bis zu 5 Jahre Haft oder 100.000 Baht Strafe.",
+     "quellen": [
+      "aa"
+     ]
+    },
+    {
+     "titel": "Souvenirs",
+     "text": "Buddhafiguren und Antiquitäten brauchen eine Ausfuhrgenehmigung. Finger weg von Elfenbein, Krokodil und Schlange.",
+     "quellen": [
+      "aa"
+     ]
+    }
+   ]
+  },
+  {
+   "titel": "Wenn etwas passiert",
+   "punkte": [
+    {
+     "titel": "Festnahme",
+     "text": "Du darfst die Aussage verweigern und mit einem Anwalt sprechen. Verlange, dass deine Botschaft informiert wird. Unterschreibe nichts auf Thai, das du nicht verstehst. Merkblatt der deutschen Botschaft, Stand 2021.",
+     "quellen": [
+      "haft"
+     ]
+    },
+    {
+     "titel": "Reisepass weg",
+     "text": "Bei der Polizei anzeigen, dann die eigene Botschaft anrufen. Pass nie als Pfand abgeben, auch nicht beim Roller- oder Jetski-Verleih.",
+     "quellen": [
+      "au"
+     ]
+    },
+    {
+     "titel": "Karte weg",
+     "text": "Sofort sperren lassen, danach bei der Polizei anzeigen. Nummern stehen unter „Wichtige Nummern“.",
+     "quellen": [
+      "oek",
+      "sperr"
+     ]
+    },
+    {
+     "titel": "Betrug",
+     "text": "Bei Tuk-Tuks den Preis vorher vereinbaren. Billige Rundfahrten enden oft in Läden, die dem Fahrer Provision zahlen, besonders bei Schmuck. Getränke nie unbeaufsichtigt lassen.",
+     "quellen": [
+      "aa",
+      "au"
+     ]
+    }
+   ]
+  },
+  {
+   "titel": "Gesundheit",
+   "punkte": [
+    {
+     "titel": "Tierbiss",
+     "text": "Sofort zum Arzt, auch bei kleinen Wunden: Tollwutgefahr. Der Impfstoff ist nicht überall vorrätig.",
+     "quellen": [
+      "aa"
+     ],
+     "ernst": true
+    },
+    {
+     "titel": "Krankenhaus",
+     "text": "Oft wird Vorauszahlung verlangt. Auslandskrankenversicherung mit Rücktransport ist dringend sinnvoll, Nummer der Versicherung griffbereit halten.",
+     "quellen": [
+      "aa"
+     ]
+    },
+    {
+     "titel": "Mücken",
+     "text": "Dengue kommt ganzjährig im ganzen Land vor. Auch tagsüber vor Stichen schützen.",
+     "quellen": [
+      "aa"
+     ]
+    },
+    {
+     "titel": "Wasser und Essen",
+     "text": "Verschlossenes Flaschenwasser trinken, Hände waschen. Verunreinigtes Wasser und Essen sind häufige Krankheitsursachen.",
+     "quellen": [
+      "aa"
+     ]
+    }
+   ]
+  }
+ ],
+ "phrasen": [
+  {
+   "titel": "Grundlagen",
+   "saetze": [
+    {
+     "de": "Hallo, auch: Auf Wiedersehen",
+     "th": "สวัสดี",
+     "laut": "sà-wàt-dii",
+     "art": "aussage"
+    },
+    {
+     "de": "Danke",
+     "th": "ขอบคุณ",
+     "laut": "kòop kun",
+     "art": "aussage"
+    },
+    {
+     "de": "Vielen Dank",
+     "th": "ขอบคุณมาก",
+     "laut": "kòop kun mâak",
+     "art": "aussage"
+    },
+    {
+     "de": "Entschuldigung",
+     "th": "ขอโทษ",
+     "laut": "kǒo tôot",
+     "art": "aussage"
+    },
+    {
+     "de": "Macht nichts, gern geschehen",
+     "th": "ไม่เป็นไร",
+     "laut": "mâi bpen rai",
+     "art": "aussage"
+    },
+    {
+     "de": "Ja, stimmt",
+     "th": "ใช่",
+     "laut": "tschâi",
+     "art": "aussage"
+    },
+    {
+     "de": "Nein, stimmt nicht",
+     "th": "ไม่ใช่",
+     "laut": "mâi tschâi",
+     "art": "aussage"
+    },
+    {
+     "de": "Nein, möchte ich nicht",
+     "th": "ไม่เอา",
+     "laut": "mâi au",
+     "art": "aussage"
+    },
+    {
+     "de": "Ich verstehe nicht",
+     "th": "ไม่เข้าใจ",
+     "laut": "mâi kâu dschai",
+     "art": "aussage"
+    },
+    {
+     "de": "Sprechen Sie Englisch?",
+     "th": "พูดภาษาอังกฤษได้ไหม",
+     "laut": "pûut paa sǎa ang grìt dâai mǎi",
+     "art": "frage"
+    },
+    {
+     "de": "Bitte langsam sprechen",
+     "th": "ช่วยพูดช้าๆ หน่อย",
+     "laut": "tschûai pûut tscháa tscháa nòoi",
+     "art": "aussage"
+    },
+    {
+     "de": "Bitte aufschreiben",
+     "th": "ช่วยเขียนให้หน่อย",
+     "laut": "tschûai kǐan hâi nòoi",
+     "art": "aussage"
+    }
+   ]
+  },
+  {
+   "titel": "Unterwegs",
+   "saetze": [
+    {
+     "de": "Wo ist die Toilette?",
+     "th": "ห้องน้ำอยู่ที่ไหน",
+     "laut": "hôong náam jùu tîi nǎi",
+     "art": "frage"
+    },
+    {
+     "de": "Bitte hierhin bringen (Karte zeigen)",
+     "th": "ช่วยพาไปที่นี่หน่อย",
+     "laut": "tschûai paa bpai tîi nîi nòoi",
+     "art": "aussage"
+    },
+    {
+     "de": "Was kostet es hierhin? (Karte zeigen)",
+     "th": "ไปที่นี่เท่าไหร่",
+     "laut": "bpai tîi nîi tâu rài",
+     "art": "frage"
+    },
+    {
+     "de": "Bitte Taxameter einschalten",
+     "th": "เปิดมิเตอร์ด้วย",
+     "laut": "bpö̀öt mí dtö̂ö dûai",
+     "art": "aussage"
+    },
+    {
+     "de": "Bitte hier anhalten",
+     "th": "จอดตรงนี้",
+     "laut": "dschòot dtrong níi",
+     "art": "aussage"
+    },
+    {
+     "de": "Geradeaus",
+     "th": "ตรงไป",
+     "laut": "dtrong bpai",
+     "art": "aussage"
+    },
+    {
+     "de": "Links abbiegen",
+     "th": "เลี้ยวซ้าย",
+     "laut": "líau sáai",
+     "art": "aussage"
+    },
+    {
+     "de": "Rechts abbiegen",
+     "th": "เลี้ยวขวา",
+     "laut": "líau kwǎa",
+     "art": "aussage"
+    },
+    {
+     "de": "Fährt dieses Boot hierhin? (Karte zeigen)",
+     "th": "เรือลำนี้ไปที่นี่ไหม",
+     "laut": "rüa lam níi bpai tîi nîi mǎi",
+     "art": "frage"
+    },
+    {
+     "de": "Wann fährt das letzte Boot?",
+     "th": "เรือเที่ยวสุดท้ายกี่โมง",
+     "laut": "rüa tîau sùt táai gìi moong",
+     "art": "frage"
+    },
+    {
+     "de": "Ist es weit?",
+     "th": "ไกลไหม",
+     "laut": "glai mǎi",
+     "art": "frage"
+    },
+    {
+     "de": "Ich habe mich verlaufen",
+     "th": "{ich}หลงทาง",
+     "laut": "{ich} lǒng taang",
+     "art": "aussage"
+    }
+   ]
+  },
+  {
+   "titel": "Essen",
+   "saetze": [
+    {
+     "de": "Die Speisekarte, bitte",
+     "th": "ขอเมนูหน่อย",
+     "laut": "kǒo mee nuu nòoi",
+     "art": "aussage"
+    },
+    {
+     "de": "Das hier, bitte (darauf zeigen)",
+     "th": "เอาอันนี้",
+     "laut": "au an níi",
+     "art": "aussage"
+    },
+    {
+     "de": "Nicht scharf",
+     "th": "ไม่เผ็ด",
+     "laut": "mâi pèt",
+     "art": "aussage"
+    },
+    {
+     "de": "Ein wenig scharf",
+     "th": "เผ็ดนิดหน่อย",
+     "laut": "pèt nít nòoi",
+     "art": "aussage"
+    },
+    {
+     "de": "Eine Flasche Wasser, bitte",
+     "th": "ขอน้ำเปล่าหนึ่งขวด",
+     "laut": "kǒo náam bplàu nǜng kùat",
+     "art": "aussage"
+    },
+    {
+     "de": "Ohne Eis",
+     "th": "ไม่ใส่น้ำแข็ง",
+     "laut": "mâi sài náam kä̌ng",
+     "art": "aussage"
+    },
+    {
+     "de": "Ohne Zucker",
+     "th": "ไม่ใส่น้ำตาล",
+     "laut": "mâi sài náam dtaan",
+     "art": "aussage"
+    },
+    {
+     "de": "Ich esse vegetarisch",
+     "th": "{ich}กินมังสวิรัติ",
+     "laut": "{ich} gin mang-sà wí rát",
+     "art": "aussage"
+    },
+    {
+     "de": "Ich habe eine schwere Allergie",
+     "th": "{ich}แพ้รุนแรง",
+     "laut": "{ich} pä́ä run rääng",
+     "art": "aussage"
+    },
+    {
+     "de": "Sehr lecker",
+     "th": "อร่อยมาก",
+     "laut": "à-ròoi mâak",
+     "art": "aussage"
+    },
+    {
+     "de": "Zahlen, bitte",
+     "th": "เก็บเงินด้วย",
+     "laut": "gèp ngön dûai",
+     "art": "aussage"
+    }
+   ]
+  },
+  {
+   "titel": "Einkaufen",
+   "saetze": [
+    {
+     "de": "Was kostet das?",
+     "th": "อันนี้เท่าไหร่",
+     "laut": "an níi tâu rài",
+     "art": "frage"
+    },
+    {
+     "de": "Das ist zu teuer",
+     "th": "แพงไป",
+     "laut": "pääng bpai",
+     "art": "aussage"
+    },
+    {
+     "de": "Geht es günstiger?",
+     "th": "ลดได้ไหม",
+     "laut": "lót dâai mǎi",
+     "art": "frage"
+    },
+    {
+     "de": "Ich schaue erst einmal",
+     "th": "ขอดูก่อน",
+     "laut": "kǒo duu gòon",
+     "art": "aussage"
+    },
+    {
+     "de": "Kann ich mit Karte zahlen?",
+     "th": "จ่ายด้วยบัตรได้ไหม",
+     "laut": "dschàai dûai bàt dâai mǎi",
+     "art": "frage"
+    },
+    {
+     "de": "Eine Quittung, bitte",
+     "th": "ขอใบเสร็จด้วย",
+     "laut": "kǒo bai sèt dûai",
+     "art": "aussage"
+    }
+   ]
+  },
+  {
+   "titel": "Notfall",
+   "saetze": [
+    {
+     "de": "Hilfe!",
+     "th": "ช่วยด้วย",
+     "laut": "tschûai dûai",
+     "art": "kurz"
+    },
+    {
+     "de": "Bitte einen Krankenwagen rufen",
+     "th": "ช่วยเรียกรถพยาบาลด้วย",
+     "laut": "tschûai rîak rót pá-jaa baan dûai",
+     "art": "kurz"
+    },
+    {
+     "de": "Bitte die Polizei rufen",
+     "th": "ช่วยเรียกตำรวจด้วย",
+     "laut": "tschûai rîak dtam rùat dûai",
+     "art": "kurz"
+    },
+    {
+     "de": "Feuer!",
+     "th": "ไฟไหม้",
+     "laut": "fai mâi",
+     "art": "kurz"
+    },
+    {
+     "de": "Ich brauche einen Arzt",
+     "th": "{ich}ต้องการหมอ",
+     "laut": "{ich} dtôong gaan mǒo",
+     "art": "aussage"
+    },
+    {
+     "de": "Es tut hier weh (darauf zeigen)",
+     "th": "เจ็บตรงนี้",
+     "laut": "dschèp dtrong níi",
+     "art": "aussage"
+    },
+    {
+     "de": "Ich bekomme keine Luft",
+     "th": "หายใจไม่ออก",
+     "laut": "hǎai dschai mâi òok",
+     "art": "kurz"
+    },
+    {
+     "de": "Ich möchte meine Botschaft anrufen",
+     "th": "{ich}ต้องการโทรหาสถานทูต",
+     "laut": "{ich} dtôong gaan too hǎa sà-tǎan tûut",
+     "art": "aussage"
+    },
+    {
+     "de": "Ich brauche einen Dolmetscher",
+     "th": "{ich}ต้องการล่าม",
+     "laut": "{ich} dtôong gaan lâam",
+     "art": "aussage"
+    }
+   ]
+  }
+ ],
+ "bilder": [
+  {
+   "titel": "Notfall",
+   "karten": [
+    {
+     "bild": "ambulance",
+     "de": "Krankenwagen rufen",
+     "th": "ช่วยเรียกรถพยาบาลด้วย",
+     "laut": "tschûai rîak rót pá-jaa baan dûai",
+     "art": "kurz",
+     "antwort": "ja"
+    },
+    {
+     "bild": "police-officer",
+     "de": "Polizei rufen",
+     "th": "ช่วยเรียกตำรวจด้วย",
+     "laut": "tschûai rîak dtam rùat dûai",
+     "art": "kurz",
+     "antwort": "ja"
+    },
+    {
+     "bild": "fire",
+     "de": "Feuer!",
+     "th": "ไฟไหม้",
+     "laut": "fai mâi",
+     "art": "kurz"
+    },
+    {
+     "bild": "hospital",
+     "de": "Bitte ins Krankenhaus bringen",
+     "th": "ช่วยพาไปโรงพยาบาลหน่อย",
+     "laut": "tschûai paa bpai roong pá-jaa baan nòoi",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "passport-control",
+     "de": "Mein Reisepass ist weg",
+     "th": "หนังสือเดินทางหาย",
+     "laut": "nǎng sǚü döön taang hǎai",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "money-bag",
+     "de": "Ich wurde bestohlen",
+     "th": "{ich}ถูกขโมยของ",
+     "laut": "{ich} tùuk kà-mooi kǒong",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "mobile-phone",
+     "de": "Mein Handy ist weg",
+     "th": "โทรศัพท์หาย",
+     "laut": "too-rá sàp hǎai",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "credit-card",
+     "de": "Meine Bankkarte ist weg",
+     "th": "บัตรธนาคารหาย",
+     "laut": "bàt tá-naa kaan hǎai",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "world-map",
+     "de": "Ich habe mich verlaufen",
+     "th": "{ich}หลงทาง",
+     "laut": "{ich} lǒng taang",
+     "art": "aussage",
+     "antwort": "weg"
+    }
+   ]
+  },
+  {
+   "titel": "Gesundheit",
+   "karten": [
+    {
+     "bild": "stethoscope",
+     "de": "Ich brauche einen Arzt",
+     "th": "{ich}ต้องการหมอ",
+     "laut": "{ich} dtôong gaan mǒo",
+     "art": "aussage",
+     "antwort": "weg"
+    },
+    {
+     "bild": "pill",
+     "de": "Wo ist eine Apotheke?",
+     "th": "ร้านขายยาอยู่ที่ไหน",
+     "laut": "ráan kǎai jaa jùu tîi nǎi",
+     "art": "frage",
+     "antwort": "weg"
+    },
+    {
+     "bild": "face-with-head-bandage",
+     "de": "Kopfschmerzen",
+     "th": "{ich}ปวดหัว",
+     "laut": "{ich} bpùat hǔa",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "tooth",
+     "de": "Zahnschmerzen",
+     "th": "{ich}ปวดฟัน",
+     "laut": "{ich} bpùat fan",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "anatomical-heart",
+     "de": "Schmerzen in der Brust",
+     "th": "{ich}เจ็บหน้าอก",
+     "laut": "{ich} dschèp nâa òk",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "lungs",
+     "de": "Ich bekomme keine Luft",
+     "th": "หายใจไม่ออก",
+     "laut": "hǎai dschai mâi òok",
+     "art": "kurz",
+     "antwort": "ja"
+    },
+    {
+     "bild": "face-with-thermometer",
+     "de": "Fieber",
+     "th": "{ich}มีไข้",
+     "laut": "{ich} mii kâi",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "face-vomiting",
+     "de": "Erbrechen",
+     "th": "{ich}อาเจียน",
+     "laut": "{ich} aa dschian",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "roll-of-paper",
+     "de": "Durchfall",
+     "th": "{ich}ท้องเสีย",
+     "laut": "{ich} tóong sǐa",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "adhesive-bandage",
+     "de": "Ich habe eine Wunde",
+     "th": "{ich}มีแผล",
+     "laut": "{ich} mii pä̌än",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "mosquito",
+     "de": "Insektenstich",
+     "th": "{ich}ถูกแมลงกัด",
+     "laut": "{ich} tùuk má-lääng gàt",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "dog",
+     "de": "Hundebiss",
+     "th": "{ich}ถูกหมากัด",
+     "laut": "{ich} tùuk mǎa gàt",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "snake",
+     "de": "Schlangenbiss",
+     "th": "{ich}ถูกงูกัด",
+     "laut": "{ich} tùuk nguu gàt",
+     "art": "kurz",
+     "antwort": "ja"
+    }
+   ]
+  },
+  {
+   "titel": "Allergie",
+   "karten": [
+    {
+     "bild": "peanuts",
+     "de": "Allergie: Erdnüsse",
+     "th": "{ich}แพ้ถั่วลิสง กินไม่ได้",
+     "laut": "{ich} pä́ä tùa lí sǒng gin mâi dâai",
+     "art": "aussage",
+     "antwort": "inhalt",
+     "nein": true
+    },
+    {
+     "bild": "chestnut",
+     "de": "Allergie: Schalenfrüchte, Nüsse",
+     "th": "{ich}แพ้ถั่วเปลือกแข็ง กินไม่ได้",
+     "laut": "{ich} pä́ä tùa bplǜak kä̌ng gin mâi dâai",
+     "art": "aussage",
+     "antwort": "inhalt",
+     "nein": true
+    },
+    {
+     "bild": "shrimp",
+     "de": "Allergie: Garnelen, Krebse",
+     "th": "{ich}แพ้กุ้งและปู กินไม่ได้",
+     "laut": "{ich} pä́ä gûng lä́ bpuu gin mâi dâai",
+     "art": "aussage",
+     "antwort": "inhalt",
+     "nein": true
+    },
+    {
+     "bild": "oyster",
+     "de": "Allergie: Muscheln",
+     "th": "{ich}แพ้หอย กินไม่ได้",
+     "laut": "{ich} pä́ä hǒoi gin mâi dâai",
+     "art": "aussage",
+     "antwort": "inhalt",
+     "nein": true
+    },
+    {
+     "bild": "fish",
+     "de": "Allergie: Fisch",
+     "th": "{ich}แพ้ปลา กินไม่ได้",
+     "laut": "{ich} pä́ä bplaa gin mâi dâai",
+     "art": "aussage",
+     "antwort": "inhalt",
+     "nein": true
+    },
+    {
+     "bild": "egg",
+     "de": "Allergie: Eier",
+     "th": "{ich}แพ้ไข่ กินไม่ได้",
+     "laut": "{ich} pä́ä kài gin mâi dâai",
+     "art": "aussage",
+     "antwort": "inhalt",
+     "nein": true
+    },
+    {
+     "bild": "glass-of-milk",
+     "de": "Allergie: Milch",
+     "th": "{ich}แพ้นม กินไม่ได้",
+     "laut": "{ich} pä́ä nom gin mâi dâai",
+     "art": "aussage",
+     "antwort": "inhalt",
+     "nein": true
+    },
+    {
+     "bild": "bread",
+     "de": "Allergie: Weizen",
+     "th": "{ich}แพ้แป้งสาลี กินไม่ได้",
+     "laut": "{ich} pä́ä bpä̂äng sǎa lii gin mâi dâai",
+     "art": "aussage",
+     "antwort": "inhalt",
+     "nein": true
+    },
+    {
+     "bild": "beans",
+     "de": "Allergie: Soja",
+     "th": "{ich}แพ้ถั่วเหลือง กินไม่ได้",
+     "laut": "{ich} pä́ä tùa lǚang gin mâi dâai",
+     "art": "aussage",
+     "antwort": "inhalt",
+     "nein": true
+    }
+   ]
+  },
+  {
+   "titel": "Essen",
+   "karten": [
+    {
+     "bild": "pig-face",
+     "de": "Kein Schweinefleisch",
+     "th": "{ich}ไม่กินหมู",
+     "laut": "{ich} mâi gin mǔu",
+     "art": "aussage",
+     "antwort": "inhalt",
+     "nein": true
+    },
+    {
+     "bild": "cow-face",
+     "de": "Kein Rindfleisch",
+     "th": "{ich}ไม่กินเนื้อวัว",
+     "laut": "{ich} mâi gin nǘa wua",
+     "art": "aussage",
+     "antwort": "inhalt",
+     "nein": true
+    },
+    {
+     "bild": "cut-of-meat",
+     "de": "Kein Fleisch",
+     "th": "{ich}ไม่กินเนื้อสัตว์",
+     "laut": "{ich} mâi gin nǘa sàt",
+     "art": "aussage",
+     "antwort": "inhalt",
+     "nein": true
+    },
+    {
+     "bild": "hot-pepper",
+     "de": "Nicht scharf",
+     "th": "ไม่เผ็ด",
+     "laut": "mâi pèt",
+     "art": "aussage",
+     "antwort": "ja",
+     "nein": true
+    },
+    {
+     "bild": "ice",
+     "de": "Ohne Eis",
+     "th": "ไม่ใส่น้ำแข็ง",
+     "laut": "mâi sài náam kä̌ng",
+     "art": "aussage",
+     "antwort": "ja",
+     "nein": true
+    },
+    {
+     "bild": "potable-water",
+     "de": "Eine Flasche Wasser, bitte",
+     "th": "ขอน้ำเปล่าหนึ่งขวด",
+     "laut": "kǒo náam bplàu nǜng kùat",
+     "art": "aussage",
+     "antwort": "zahl"
+    },
+    {
+     "bild": "fork-and-knife",
+     "de": "Gabel und Löffel, bitte",
+     "th": "ขอช้อนส้อมหน่อย",
+     "laut": "kǒo tschóon sôom nòoi",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "receipt",
+     "de": "Zahlen, bitte",
+     "th": "เก็บเงินด้วย",
+     "laut": "gèp ngön dûai",
+     "art": "aussage",
+     "antwort": "zahl"
+    }
+   ]
+  },
+  {
+   "titel": "Unterwegs",
+   "karten": [
+    {
+     "bild": "toilet",
+     "de": "Wo ist die Toilette?",
+     "th": "ห้องน้ำอยู่ที่ไหน",
+     "laut": "hôong náam jùu tîi nǎi",
+     "art": "frage",
+     "antwort": "weg"
+    },
+    {
+     "bild": "taxi",
+     "de": "Bitte ein Taxi rufen",
+     "th": "ช่วยเรียกแท็กซี่ให้หน่อย",
+     "laut": "tschûai rîak tä́k sîi hâi nòoi",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "airplane-departure",
+     "de": "Zum Flughafen, bitte",
+     "th": "ไปสนามบิน",
+     "laut": "bpai sà-nǎam bin",
+     "art": "aussage",
+     "antwort": "zahl"
+    },
+    {
+     "bild": "ferry",
+     "de": "Wo ist der Bootsanleger?",
+     "th": "ท่าเรืออยู่ที่ไหน",
+     "laut": "tâa rüa jùu tîi nǎi",
+     "art": "frage",
+     "antwort": "weg"
+    },
+    {
+     "bild": "station",
+     "de": "Wo ist die Bahnstation?",
+     "th": "สถานีรถไฟฟ้าอยู่ที่ไหน",
+     "laut": "sà-tǎa nii rót fai fáa jùu tîi nǎi",
+     "art": "frage",
+     "antwort": "weg"
+    },
+    {
+     "bild": "bus-stop",
+     "de": "Wo ist die Bushaltestelle?",
+     "th": "ป้ายรถเมล์อยู่ที่ไหน",
+     "laut": "bpâai rót mee jùu tîi nǎi",
+     "art": "frage",
+     "antwort": "weg"
+    },
+    {
+     "bild": "ticket",
+     "de": "Wo gibt es Fahrkarten?",
+     "th": "ซื้อตั๋วที่ไหน",
+     "laut": "sǘü dtǔa tîi nǎi",
+     "art": "frage",
+     "antwort": "weg"
+    },
+    {
+     "bild": "atm-sign",
+     "de": "Wo ist ein Geldautomat?",
+     "th": "ตู้เอทีเอ็มอยู่ที่ไหน",
+     "laut": "dtûu ee tii em jùu tîi nǎi",
+     "art": "frage",
+     "antwort": "weg"
+    },
+    {
+     "bild": "money-with-wings",
+     "de": "Was kostet das?",
+     "th": "เท่าไหร่",
+     "laut": "tâu rài",
+     "art": "frage",
+     "antwort": "zahl"
+    },
+    {
+     "bild": "nine-oclock",
+     "de": "Um wie viel Uhr?",
+     "th": "กี่โมง",
+     "laut": "gìi moong",
+     "art": "frage",
+     "antwort": "uhr"
+    }
+   ]
+  },
+  {
+   "titel": "Hotel",
+   "karten": [
+    {
+     "bild": "bed",
+     "de": "Haben Sie ein freies Zimmer?",
+     "th": "มีห้องว่างไหม",
+     "laut": "mii hôong wâang mǎi",
+     "art": "frage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "crescent-moon",
+     "de": "Was kostet eine Nacht?",
+     "th": "คืนละเท่าไหร่",
+     "laut": "küün lá tâu rài",
+     "art": "frage",
+     "antwort": "zahl"
+    },
+    {
+     "bild": "left-luggage",
+     "de": "Kann ich Gepäck abgeben?",
+     "th": "ฝากกระเป๋าได้ไหม",
+     "laut": "fàak grà bpǎu dâai mǎi",
+     "art": "frage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "snowflake",
+     "de": "Klimaanlage geht nicht",
+     "th": "แอร์ไม่ทำงาน",
+     "laut": "ää mâi tam ngaan",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "shower",
+     "de": "Kein warmes Wasser",
+     "th": "ไม่มีน้ำอุ่น",
+     "laut": "mâi mii náam ùn",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "key",
+     "de": "Schlüssel verloren",
+     "th": "กุญแจหาย",
+     "laut": "gun dschää hǎai",
+     "art": "aussage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "roll-of-paper",
+     "de": "Toilettenpapier, bitte",
+     "th": "ขอกระดาษชำระหน่อย",
+     "laut": "kǒo grà dàat tscham rá nòoi",
+     "art": "aussage",
+     "antwort": "ja"
+    }
+   ]
+  },
+  {
+   "titel": "Alltag",
+   "karten": [
+    {
+     "bild": "electric-plug",
+     "de": "Darf ich mein Handy laden?",
+     "th": "ขอชาร์จโทรศัพท์ได้ไหม",
+     "laut": "kǒo tschâat too-rá sàp dâai mǎi",
+     "art": "frage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "antenna-bars",
+     "de": "Wo gibt es eine SIM-Karte?",
+     "th": "ซื้อซิมการ์ดที่ไหน",
+     "laut": "sǘü sim gáat tîi nǎi",
+     "art": "frage",
+     "antwort": "weg"
+    },
+    {
+     "bild": "lotion-bottle",
+     "de": "Haben Sie Sonnencreme?",
+     "th": "มีครีมกันแดดไหม",
+     "laut": "mii kriim gan dä̀ät mǎi",
+     "art": "frage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "mosquito",
+     "de": "Haben Sie Mückenschutz?",
+     "th": "มียากันยุงไหม",
+     "laut": "mii jaa gan jung mǎi",
+     "art": "frage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "umbrella",
+     "de": "Haben Sie einen Regenschirm?",
+     "th": "มีร่มไหม",
+     "laut": "mii rôm mǎi",
+     "art": "frage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "t-shirt",
+     "de": "Wo kann ich Wäsche waschen?",
+     "th": "ซักผ้าที่ไหน",
+     "laut": "sák pâa tîi nǎi",
+     "art": "frage",
+     "antwort": "weg"
+    },
+    {
+     "bild": "camera",
+     "de": "Darf ich fotografieren?",
+     "th": "ถ่ายรูปได้ไหม",
+     "laut": "tàai rûup dâai mǎi",
+     "art": "frage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "cigarette",
+     "de": "Darf ich hier rauchen?",
+     "th": "สูบบุหรี่ที่นี่ได้ไหม",
+     "laut": "sùup bù rìi tîi nîi dâai mǎi",
+     "art": "frage",
+     "antwort": "ja"
+    },
+    {
+     "bild": "manual-wheelchair",
+     "de": "Gibt es einen Weg für Rollstühle?",
+     "th": "มีทางสำหรับรถเข็นไหม",
+     "laut": "mii taang sǎm ràp rót kěn mǎi",
+     "art": "frage",
+     "antwort": "ja"
+    }
+   ]
+  }
+ ],
+ "antworten": {
+  "inhalt": [
+   {
+    "bild": "check-mark-button",
+    "de": "Ist nicht drin",
+    "th": "ไม่มีส่วนผสมนี้"
+   },
+   {
+    "bild": "cross-mark",
+    "de": "Ist drin, nicht essen",
+    "th": "มีส่วนผสมนี้"
+   },
+   {
+    "bild": "red-question-mark",
+    "de": "Weiß nicht",
+    "th": "ไม่รู้"
+   }
+  ],
+  "ja": [
+   {
+    "bild": "check-mark-button",
+    "de": "Ja, geht, gibt es",
+    "th": "ใช่ / ได้ / มี"
+   },
+   {
+    "bild": "cross-mark",
+    "de": "Nein, geht nicht, gibt es nicht",
+    "th": "ไม่ใช่ / ไม่ได้ / ไม่มี"
+   },
+   {
+    "bild": "red-question-mark",
+    "de": "Weiß nicht",
+    "th": "ไม่รู้"
+   }
+  ],
+  "weg": [
+   {
+    "bild": "left-arrow",
+    "de": "Links",
+    "th": "ซ้าย"
+   },
+   {
+    "bild": "up-arrow",
+    "de": "Geradeaus",
+    "th": "ตรงไป"
+   },
+   {
+    "bild": "right-arrow",
+    "de": "Rechts",
+    "th": "ขวา"
+   },
+   {
+    "bild": "down-arrow",
+    "de": "Zurück",
+    "th": "ย้อนกลับ"
+   },
+   {
+    "bild": "footprints",
+    "de": "Nah",
+    "th": "ใกล้"
+   },
+   {
+    "bild": "bus",
+    "de": "Weit",
+    "th": "ไกล"
+   },
+   {
+    "bild": "cross-mark",
+    "de": "Gibt es hier nicht",
+    "th": "ไม่มี"
+   },
+   {
+    "bild": "red-question-mark",
+    "de": "Weiß nicht",
+    "th": "ไม่รู้"
+   }
+  ]
+ },
+ "zahlen": {
+  "ziffern": [
+   {
+    "zeichen": "๐",
+    "th": "ศูนย์",
+    "laut": "sǔun"
+   },
+   {
+    "zeichen": "๑",
+    "th": "หนึ่ง",
+    "laut": "nǜng"
+   },
+   {
+    "zeichen": "๒",
+    "th": "สอง",
+    "laut": "sǒong"
+   },
+   {
+    "zeichen": "๓",
+    "th": "สาม",
+    "laut": "sǎam"
+   },
+   {
+    "zeichen": "๔",
+    "th": "สี่",
+    "laut": "sìi"
+   },
+   {
+    "zeichen": "๕",
+    "th": "ห้า",
+    "laut": "hâa"
+   },
+   {
+    "zeichen": "๖",
+    "th": "หก",
+    "laut": "hòk"
+   },
+   {
+    "zeichen": "๗",
+    "th": "เจ็ด",
+    "laut": "dschèt"
+   },
+   {
+    "zeichen": "๘",
+    "th": "แปด",
+    "laut": "bpä̀ät"
+   },
+   {
+    "zeichen": "๙",
+    "th": "เก้า",
+    "laut": "gâu"
+   }
+  ],
+  "stellen": [
+   {
+    "th": "สิบ",
+    "laut": "sìp"
+   },
+   {
+    "th": "ร้อย",
+    "laut": "róoi"
+   },
+   {
+    "th": "พัน",
+    "laut": "pan"
+   },
+   {
+    "th": "หมื่น",
+    "laut": "mǜün"
+   },
+   {
+    "th": "แสน",
+    "laut": "sä̌än"
+   },
+   {
+    "th": "ล้าน",
+    "laut": "láan"
+   }
+  ],
+  "einer": {
+   "th": "เอ็ด",
+   "laut": "èt"
+  },
+  "zwanzig": {
+   "th": "ยี่สิบ",
+   "laut": "jîi sìp"
+  },
+  "beispiele": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   20,
+   21,
+   50,
+   100,
+   150,
+   200,
+   500,
+   1000
+  ]
+ },
+ "quellen": {
+  "aa": {
+   "name": "Auswärtiges Amt, Reisehinweise Thailand",
+   "url": "https://www.auswaertiges-amt.de/de/reiseundsicherheit/thailandsicherheit-201558",
+   "stand": "2026-12-28"
+  },
+  "aa2": {
+   "name": "Auswärtiges Amt, Vertretungen in Thailand",
+   "url": "https://www.auswaertiges-amt.de/de/reiseundsicherheit/deutsche-auslandsvertretungen/thailand-201562",
+   "stand": "2026-12-28"
+  },
+  "uk": {
+   "name": "Britische Regierung, Hilfe in Thailand",
+   "url": "https://www.gov.uk/foreign-travel-advice/thailand/getting-help",
+   "stand": "2026-12-28"
+  },
+  "au": {
+   "name": "Australische Regierung, Smartraveller Thailand",
+   "url": "https://www.smartraveller.gov.au/destinations/asia/thailand",
+   "stand": "2026-12-28"
+  },
+  "nation": {
+   "name": "The Nation, Notrufnummern der thailändischen Polizei",
+   "url": "https://www.nationthailand.com/news/general/40074929",
+   "stand": "2026-12-22"
+  },
+  "th": {
+   "name": "Thailändisches Regierungsportal, Notrufnummern",
+   "url": "https://thailand.go.th/issue-focus-detail/009-017",
+   "stand": "2023-07-10"
+  },
+  "thb": {
+   "name": "Thailändisches Regierungsportal, Botschaften",
+   "url": "https://www.thailand.go.th/issue-focus-detail/001-01-024?hl=de",
+   "stand": "2026-12-28"
+  },
+  "eu": {
+   "name": "EU-Kommission, Vertretung Österreichs in Thailand",
+   "url": "https://consular-protection.ec.europa.eu/representation-offices/austria-representation-thailand-th_en",
+   "stand": "2026-12-28"
+  },
+  "oe": {
+   "name": "oesterreich.gv.at, Notfall im Ausland",
+   "url": "https://www.oesterreich.gv.at/de/themen/reisen_und_freizeit/3/Seite.2960032",
+   "stand": "2026-03-05"
+  },
+  "oek": {
+   "name": "oesterreich.gv.at, Verlust von Kontokarten",
+   "url": "https://www.oesterreich.gv.at/de/themen/notfaelle_unfaelle_und_kriminalitaet/verloren_gefunden/Seite.622000",
+   "stand": "2026-02-16"
+  },
+  "eda": {
+   "name": "Helpline EDA",
+   "url": "https://www.eda.admin.ch/de/helpline-eda",
+   "stand": "2026-12-28"
+  },
+  "sperr": {
+   "name": "Sperr-Notruf e. V., Nummern im Ausland",
+   "url": "https://www.sperr-notruf.de/media/pages/presse/ef261e4e2d-1750149878/sperr-notruf-im-ausland-was-reisende-jetzt-wissen-sollten.pdf",
+   "stand": "2025-06-17"
+  },
+  "tat": {
+   "name": "Tourism Authority of Thailand, Alkoholregeln",
+   "url": "https://www.tatnews.org/2026/05/alcohol-sales-and-consumption-rules-updated-in-thailand-what-tourists-need-to-know/",
+   "stand": "2026-05-29"
+  },
+  "haft": {
+   "name": "Deutsche Botschaft Bangkok, Merkblatt Festnahme",
+   "url": "https://bangkok.diplo.de/resource/blob/1414616/890c23fd953dc7d14dfec6615197bbdc/festnahme-data.pdf",
+   "stand": "2021-09-30"
+  }
+ }
+}

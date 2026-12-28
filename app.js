@@ -1,5 +1,6 @@
 import * as M from './marken.js';
 import { meter, peilung, hatOrt, nahe, uhr, netz, ort, routen } from './route.js';
+import { hilfe } from './hilfe.js';
 
 const $ = i => document.getElementById(i), K = 'unterwegs:';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -7,7 +8,7 @@ const lies = (k, d) => { try { return JSON.parse(localStorage.getItem(K + k)) ??
 const merke = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); } catch { toast('Speichern nicht möglich'); } };
 let tT; const toast = t => { $('toast').textContent = t; $('toast').classList.remove('hide'); clearTimeout(tT); tT = setTimeout(() => $('toast').classList.add('hide'), 2600); };
 
-let stadt, N, staedte = [], pos = null, gpsFehler = '', norden = null;
+let stadt, H, N, staedte = [], pos = null, gpsFehler = '', norden = null;
 let ziel = null, start = null, wann = null, liste = [], wahl = 0, schritt = 0, suchFuer = 'ziel', ansicht = 'vStart';
 const personen = () => lies('personen', 4);
 const sk = k => stadt.id + ':' + k; // je Stadt eigene Merkliste
@@ -34,14 +35,14 @@ const pfeil = g => `<button class="pfeil" data-kompass aria-label="Richtung ${hi
 function zeige(v) {
   ansicht = v;
   for (const e of document.querySelectorAll('main')) e.classList.toggle('hide', e.id !== v);
-  for (const b of $('fuss').children) b.classList.toggle('an', b.dataset.v === v);
+  for (const b of $('fuss').children) b.classList.toggle('an', b.dataset.v === (H?.titel(v) ? 'vHilfe' : v));
   $('zurueck').classList.toggle('hide', v === 'vStart');
-  $('titel').textContent = v === 'vRoute' ? ziel.name : v === 'vMarke' ? 'Mein Ort' : v === 'vOrte' ? 'Meine Orte' : v === 'vSuche' ? (suchFuer === 'start' ? 'Start wählen' : suchFuer === 'hotel' ? 'Halt beim Hotel' : 'Wohin?') : stadt.name;
+  $('titel').textContent = v === 'vRoute' ? ziel.name : v === 'vMarke' ? 'Mein Ort' : v === 'vOrte' ? 'Meine Orte' : v === 'vSuche' ? (suchFuer === 'start' ? 'Start wählen' : suchFuer === 'hotel' ? 'Halt beim Hotel' : 'Wohin?') : H?.titel(v) || stadt.name;
   scrollTo(0, 0);
-  if (v === 'vStart') zeichneStart(); if (v === 'vKarte') zeichneKarte(); if (v !== 'vKarte') { setzen = null; if (!karteOffen || punkt) blattZu(); } if (v === 'vOrte') zeichneOrte(); if (v === 'vMarke') zeichneMarke(); if (v === 'vPlan') zeichnePlan(); if (v === 'vMehr') zeichneMehr();
+  if (v === 'vStart') zeichneStart(); if (v === 'vKarte') zeichneKarte(); if (v !== 'vKarte') { setzen = null; if (!karteOffen || punkt) blattZu(); } if (v === 'vOrte') zeichneOrte(); if (v === 'vMarke') zeichneMarke(); if (v === 'vPlan') zeichnePlan(); if (v === 'vMehr') zeichneMehr(); H?.zeichne(v);
 }
 const geh = (v, neu = true) => { if (neu && v !== ansicht) history.pushState({ v }, ''); zeige(v); };
-addEventListener('popstate', e => zeige(e.state?.v === 'vMarke' && !marke() ? 'vOrte' : e.state?.v === 'vRoute' && !ziel ? 'vStart' : e.state?.v || 'vStart'));
+addEventListener('popstate', e => zeige(e.state?.v === 'vTafel' && !H?.gibt('vTafel') ? 'vHilfe' : e.state?.v === 'vMarke' && !marke() ? 'vOrte' : e.state?.v === 'vRoute' && !ziel ? 'vStart' : e.state?.v || 'vStart'));
 $('zurueck').onclick = () => history.state?.v ? history.back() : zeige('vStart');
 $('fuss').onclick = e => { const v = e.target.dataset.v; if (v) geh(v); };
 
@@ -94,6 +95,7 @@ function neuePosition() {
     if (!start && !schritt && (!letzteRechnung || meter(letzteRechnung, pos) > 150)) rechne(); else zeichneRoute();
   }
   if (ansicht === 'vKarte') ichAufKarte();
+  if (ansicht === 'vHilfe') H?.standort();
 }
 const weitWeg = () => pos && meter(pos, { lat: stadt.mitte[0], lon: stadt.mitte[1] }) > 60000;
 
@@ -586,6 +588,11 @@ async function lade() {
   staedte = await (await fetch('staedte/liste.json')).json();
   const s = staedte.find(x => x.id === (p.get('stadt') || lies('stadt', ''))) || staedte[0];
   stadt = await (await fetch(s.datei)).json(); N = netz(stadt);
+  if (stadt.landDatei) {
+    const [land, b] = await Promise.all([stadt.landDatei, 'bilder.json'].map(async f => (await fetch(f)).json()));
+    H = hilfe({ $, esc, lies, merke, toast, geh, teile, geld, euro, land, bilder: b.bilder, pos: () => pos, naheHalt: () => { const n = !weitWeg() && nahe(stadt, pos, 12, 2000).find(x => !x.drueben); return n ? n.h.name : ''; } });
+  }
+  $('hilfeKnopf').classList.toggle('hide', !H);
   try { marken = await M.alle(); } catch { /* privater Modus: App läuft ohne eigene Orte */ }
   history.replaceState(null, ''); zeige('vStart'); gpsAn(); kompass(false); holeKurs();
   const nach = p.get('nach'); if (nach) { history.replaceState(null, '', location.pathname); los(nach); }

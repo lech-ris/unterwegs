@@ -2,6 +2,7 @@
  "id": "bangkok",
  "name": "Bangkok",
  "land": "Thailand",
+ "landDatei": "laender/thailand.json",
  "zeitzone": "Asia/Bangkok",
  "waehrung": {"code": "THB", "zeichen": "฿"},
  "stand": "2026-12-28",
