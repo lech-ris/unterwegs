@@ -7,6 +7,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
+<script>/* vor dem ersten Bild, damit nichts aufblitzt */
+try{var f=JSON.parse(localStorage.getItem('unterwegs:farbe'))}catch(e){}
+document.documentElement.dataset.farbe=f==='hell'||f==='dunkel'?f:matchMedia('(prefers-color-scheme: light)').matches?'hell':'dunkel'</script>
 <title>Unterwegs</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -14,7 +17,7 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header><button id="zurueck" class="hide" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b id="titel">Unterwegs</b><span id="offline" class="mut"></span></header>
+<header><button id="zurueck" class="hide" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b id="titel">Unterwegs</b><span id="offline" class="mut"></span><button id="farbe"></button><button id="voll" class="hide" aria-label="Vollbild"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></header>
 <p id="meldung" class="warn hide" role="status"></p>
 
 <main id="vStart">

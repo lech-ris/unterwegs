@@ -44,6 +44,31 @@ addEventListener('popstate', e => zeige(e.state?.v === 'vRoute' && !ziel ? 'vSta
 $('zurueck').onclick = () => history.state?.v ? history.back() : zeige('vStart');
 $('fuss').onclick = e => { const v = e.target.dataset.v; if (v) geh(v); };
 
+/* Hell und dunkel: folgt dem Handy, bis man selbst wählt */
+const system = matchMedia('(prefers-color-scheme: light)');
+function farbe() {
+  const w = lies('farbe', 'auto'), hell = w === 'hell' || w !== 'dunkel' && system.matches;
+  document.documentElement.dataset.farbe = hell ? 'hell' : 'dunkel';
+  document.querySelector('meta[name=theme-color]').content = hell ? '#f4f5f6' : '#141517';
+  $('farbe').setAttribute('aria-label', hell ? 'Dunkel anzeigen' : 'Hell anzeigen');
+  $('farbe').innerHTML = hell ? '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>' : '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg>';
+}
+$('farbe').onclick = () => { merke('farbe', document.documentElement.dataset.farbe === 'hell' ? 'dunkel' : 'hell'); farbe(); if (ansicht === 'vMehr') zeichneMehr(); };
+system.addEventListener('change', farbe); farbe();
+
+/* Vollbild: Browser erlauben es nur nach einem Tipp. Ist es gemerkt, reicht nach dem Start der erste Tipp irgendwo. */
+const W = document.documentElement;
+if (document.fullscreenEnabled) {
+  $('voll').classList.remove('hide');
+  const an = () => W.requestFullscreen({ navigationUI: 'hide' });
+  $('voll').onclick = async () => {
+    if (document.fullscreenElement) { merke('voll', false); return document.exitFullscreen(); }
+    try { await an(); merke('voll', true); } catch { toast('Vollbild lässt dieser Browser hier nicht zu'); }
+  };
+  document.addEventListener('click', e => { if (lies('voll', false) && !document.fullscreenElement && !e.target.closest('#voll,a')) an().catch(() => {}); }, { once: true });
+  document.addEventListener('fullscreenchange', () => { $('voll').setAttribute('aria-label', document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild'); if (ansicht === 'vKarte') zeichneKarte(); });
+}
+
 /* Standort: läuft, solange die App sichtbar ist. Bleibt im Arbeitsspeicher. */
 let wache = null, letzteRechnung = null;
 function gpsAn() {
@@ -229,14 +254,14 @@ function zeichneKarte() {
 function male() {
   const P = p => { const [x, y] = xy(p); return [(x - sicht.x) / sicht.mpp + sicht.w / 2, (y - sicht.y) / sicht.mpp + sicht.h / 2]; };
   const F = l => l.map(q => q.map(v => v.toFixed(1)).join(',')).join(' '), drin = ([x, y]) => x > -40 && y > -20 && x < sicht.w + 40 && y < sicht.h + 20;
-  let o = `<polyline points="${F((stadt.fluss || []).map(([lat, lon]) => P({ lat, lon })))}" fill="none" stroke="#24465a" stroke-width="${Math.max(6, 200 / sicht.mpp)}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  let o = `<polyline points="${F((stadt.fluss || []).map(([lat, lon]) => P({ lat, lon })))}" fill="none" style="stroke:var(--fluss)" stroke-width="${Math.max(6, 200 / sicht.mpp)}" stroke-linejoin="round" stroke-linecap="round"/>`;
   for (const l of Object.values(stadt.linien)) if (l.art === 'bahn') o += `<polyline points="${F(l.halte.map(h => stadt.halte[h[0]]).filter(hatOrt).map(P))}" fill="none" stroke="${l.farbe}" stroke-width="4" stroke-linejoin="round"/>`;
   const text = [], belegt = [];
   const reihen = Object.entries(stadt.halte).filter(([, h]) => hatOrt(h)).map(([id, h]) => ({ id, h, p: P(h) })).filter(x => drin(x.p));
   for (const { id, h, p: [x, y] } of reihen) {
-    o += h.art === 'boot' ? `<rect data-halt="${id}" x="${x - 6}" y="${y - 6}" width="12" height="12" rx="2" fill="#5fc3d8" stroke="#141517" stroke-width="2"/>` : `<circle data-halt="${id}" cx="${x}" cy="${y}" r="6" fill="#eceef0" stroke="#141517" stroke-width="2"/>`;
+    o += h.art === 'boot' ? `<rect data-halt="${id}" x="${x - 6}" y="${y - 6}" width="12" height="12" rx="2" style="fill:var(--anleger);stroke:var(--kbg)" stroke-width="2"/>` : `<circle data-halt="${id}" cx="${x}" cy="${y}" r="6" style="fill:var(--halt);stroke:var(--kbg)" stroke-width="2"/>`;
     const b = [x + 9, y - 9, x + 12 + h.name.length * 7, y + 9];
-    if (sicht.mpp < 14 && !belegt.some(c => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1])) { belegt.push(b); text.push(`<text x="${x + 10}" y="${y + 4}" font-size="13" fill="#eceef0" stroke="#181a1d" stroke-width="3" paint-order="stroke" data-halt="${id}">${esc(h.name)}</text>`); }
+    if (sicht.mpp < 14 && !belegt.some(c => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1])) { belegt.push(b); text.push(`<text x="${x + 10}" y="${y + 4}" font-size="13" style="fill:var(--ink);stroke:var(--kbg)" stroke-width="3" paint-order="stroke" data-halt="${id}">${esc(h.name)}</text>`); }
   }
   o += text.join('');
   if (pos) { const [x, y] = P(pos); o += `<circle cx="${x}" cy="${y}" r="${Math.min(400, Math.max(12, pos.acc / sicht.mpp))}" fill="#3b82f633"/><circle cx="${x}" cy="${y}" r="8" fill="#3b82f6" stroke="#fff" stroke-width="3"/>`; }
@@ -291,12 +316,14 @@ function zeichneMehr() {
   <h2>Personen</h2><div class="zeile"><button data-p="-1" aria-label="Weniger">−</button><div class="karte" style="text-align:center;margin:0" id="pZahl">${personen()}</div><button data-p="1" aria-label="Mehr">+</button></div>
   <div id="hotelBox"><h2>Hotel</h2><p class="mut">${h ? (h.halt ? 'Gespeichert: bei ' + esc(ort(stadt, h.halt)?.name) : 'Gespeichert als Standort, nur auf diesem Handy.') : 'Am einfachsten direkt im Hotel antippen. Bleibt nur auf diesem Handy.'}</p><div class="zeile"><button data-h="hier">Ich bin im Hotel</button><button data-h="halt">Nächste Station wählen</button></div>${h ? '<div class="zeile"><button data-h="weg">Hotel entfernen</button></div>' : ''}</div>
   <h2>Wechselkurs</h2><div class="zeile"><input id="kurs" inputmode="decimal" autocomplete="off" aria-label="${esc(stadt.waehrung.code)} für 1 Euro" placeholder="${esc(stadt.waehrung.code)} für 1 Euro" value="${k ? String(k.rate).replace('.', ',') : ''}"><button data-kurs>Tageskurs holen</button></div><p class="mut">${k ? esc(stadt.waehrung.code) + ' für 1 Euro, ' + (k.hand ? 'von Hand' : 'Tageskurs') + ' vom ' + new Date(k.am).toLocaleDateString('de-DE') : 'Ohne Kurs zeigt die App nur ' + esc(stadt.waehrung.code) + '.'}</p>
+  <h2>Anzeige</h2><select id="farbWahl" aria-label="Hell oder dunkel">${[['auto', 'Wie das Handy'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map(([k, t]) => `<option value="${k}" ${lies('farbe', 'auto') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
   <h2>Weitergeben</h2><div class="zeile"><button data-app>App an Mitreisende schicken</button></div>
   <h2>Auf den Startbildschirm</h2><p class="mut">Android, Chrome: Menü mit den drei Punkten, dann „App installieren“ oder „Zum Startbildschirm“.<br>iPhone, Safari: Teilen, dann „Zum Home-Bildschirm“.<br>Einmal mit Internet öffnen, bis oben „offline bereit“ steht.</p>
   ${staedte.length > 1 ? `<h2>Stadt</h2><select id="stadtWahl">${staedte.map(s => `<option value="${esc(s.id)}" ${s.id === stadt.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
   <h2>Gut zu wissen</h2><ul class="mut" style="padding-left:20px">${stadt.hinweise.map(x => `<li>${esc(x)}</li>`).join('')}<li>Dein Standort bleibt auf dem Handy. Erst „Google Maps öffnen“ führt zu Google.</li></ul>
   <details><summary>Preisquellen</summary><table>${Object.values(stadt.tarife).filter(t => t.typ !== 'offen').map(t => `<tr><td>${esc(t.name)}</td><td>${tarifText(t)}</td><td>${t.quelle ? `<a href="${esc(t.quelle.url)}" target="_blank" rel="noopener">${esc(t.quelle.name)}</a>` : 'Richtwert, nicht beim Betreiber belegt'}</td></tr>`).join('')}</table></details>
   <details><summary>Lagedaten und Lizenz</summary><p class="mut">${esc(stadt.geodaten.text)}, ${esc(stadt.geodaten.lizenz)}, Stand ${new Date(stadt.geodaten.stand).toLocaleDateString('de-DE')}. <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">Lizenz</a>, <a href="${stadt.geodaten.quelle}" target="_blank" rel="noopener">Quelle</a>, <a href="staedte/${stadt.id}.json">Datendatei</a>.</p></details>`;
+  $('farbWahl').onchange = e => { merke('farbe', e.target.value); farbe(); };
   $('kurs').onchange = () => { const v = +$('kurs').value.replace(',', '.'); if (v > 0) { merke('kurs:' + stadt.waehrung.code, { rate: v, am: Date.now(), hand: true }); zeichneMehr(); } else toast('Kurs ungültig'); };
   if ($('stadtWahl')) $('stadtWahl').onchange = e => { merke('stadt', e.target.value); location.href = location.pathname; };
 }
