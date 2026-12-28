@@ -12,7 +12,7 @@ export function ausgaben(text, orte = {}) {
       lat: p?.lat ?? null, lon: p?.lon ?? null, korrigiert: !!neu, genau: !neu && p && zahl(r.pos.acc) ? r.pos.acc : null };
   }).sort((a, b) => (b.tag + b.zeit).localeCompare(a.tag + a.zeit));
 }
-export const inEuro = (a, kurs) => a.waehrung === 'EUR' ? a.betrag : a.kurs || kurs ? a.betrag / (a.kurs || kurs) : null;
+export const inEuro = (a, kurs) => a.euro != null ? a.euro : a.waehrung === 'EUR' ? a.betrag : a.kurs || kurs ? a.betrag / (a.kurs || kurs) : null;
 /* Ohne Kurs lässt sich nicht umrechnen: diese Ausgaben fehlen in der Summe und werden gezählt */
 export function summe(l, kurs) {
   let euro = 0, ohneKurs = 0;

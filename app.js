@@ -1,5 +1,7 @@
 import * as M from './marken.js';
 import * as G from './kasse.js';
+import { kassenbuch } from './kassenbuch.js';
+import firebase from './firebase-config.js';
 import { meter, peilung, hatOrt, nahe, uhr, netz, ort, routen } from './route.js';
 import { hilfe } from './hilfe.js';
 
@@ -9,7 +11,7 @@ const lies = (k, d) => { try { return JSON.parse(localStorage.getItem(K + k)) ??
 const merke = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); } catch { toast('Speichern nicht möglich'); } };
 let tT; const toast = t => { $('toast').textContent = t; $('toast').classList.remove('hide'); clearTimeout(tT); tT = setTimeout(() => $('toast').classList.add('hide'), 2600); };
 
-let stadt, H, N, staedte = [], pos = null, gpsFehler = '', norden = null;
+let stadt, H, B, N, staedte = [], pos = null, gpsFehler = '', norden = null;
 let ziel = null, start = null, wann = null, liste = [], wahl = 0, schritt = 0, suchFuer = 'ziel', ansicht = 'vStart';
 const personen = () => lies('personen', 4);
 const sk = k => stadt.id + ':' + k; // je Stadt eigene Merkliste
@@ -36,11 +38,11 @@ const pfeil = g => `<button class="pfeil" data-kompass aria-label="Richtung ${hi
 function zeige(v) {
   ansicht = v;
   for (const e of document.querySelectorAll('main')) e.classList.toggle('hide', e.id !== v);
-  for (const b of $('fuss').children) b.classList.toggle('an', b.dataset.v === (H?.titel(v) ? 'vHilfe' : v));
+  for (const b of $('fuss').children) b.classList.toggle('an', b.dataset.v === (H?.titel(v) ? 'vHilfe' : B?.titel(v) ? 'vKasse' : v === 'vPlan' && B ? 'vMehr' : v));
   $('zurueck').classList.toggle('hide', v === 'vStart');
-  $('titel').textContent = v === 'vRoute' ? ziel.name : v === 'vMarke' ? 'Mein Ort' : v === 'vOrte' ? 'Meine Orte' : v === 'vSuche' ? (suchFuer === 'start' ? 'Start wählen' : suchFuer === 'hotel' ? 'Halt beim Hotel' : 'Wohin?') : H?.titel(v) || stadt.name;
+  $('titel').textContent = v === 'vRoute' ? ziel.name : v === 'vMarke' ? 'Mein Ort' : v === 'vOrte' ? 'Meine Orte' : v === 'vSuche' ? (suchFuer === 'start' ? 'Start wählen' : suchFuer === 'hotel' ? 'Halt beim Hotel' : 'Wohin?') : H?.titel(v) || B?.titel(v) || stadt.name;
   scrollTo(0, 0);
-  if (v === 'vStart') zeichneStart(); if (v === 'vKarte') zeichneKarte(); if (v !== 'vKarte') { setzen = null; if (!karteOffen || punkt) blattZu(); } if (v === 'vOrte') zeichneOrte(); if (v === 'vMarke') zeichneMarke(); if (v === 'vPlan') zeichnePlan(); if (v === 'vMehr') zeichneMehr(); H?.zeichne(v);
+  if (v === 'vStart') zeichneStart(); if (v === 'vKarte') zeichneKarte(); if (v !== 'vKarte') { setzen = null; if (!karteOffen || punkt) blattZu(); } if (v === 'vOrte') zeichneOrte(); if (v === 'vMarke') zeichneMarke(); if (v === 'vPlan') zeichnePlan(); if (v === 'vMehr') zeichneMehr(); H?.zeichne(v); B?.zeichne(v);
 }
 const geh = (v, neu = true) => { if (neu && v !== ansicht) history.pushState({ v }, ''); zeige(v); };
 addEventListener('popstate', e => zeige(e.state?.v === 'vTafel' && !H?.gibt('vTafel') ? 'vHilfe' : e.state?.v === 'vMarke' && !marke() ? 'vOrte' : e.state?.v === 'vRoute' && !ziel ? 'vStart' : e.state?.v || 'vStart'));
@@ -400,11 +402,13 @@ const KASSE = 'reisekasse:items', geldAn = () => kasse.length > 0 && lies('geld'
 const kursHier = () => stadt.waehrung.code === 'THB' ? lies('kurs:THB', null)?.rate : null; // die Reisekasse kennt nur Baht und Euro
 const euroGenau = x => x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 const euroKurz = x => Math.abs(x) < 10 ? x.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' €' : Math.round(x).toLocaleString('de-DE') + ' €';
-const original = a => a.betrag.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + (a.waehrung === 'EUR' ? ' €' : ' ฿');
+const original = a => a.betrag.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' ' + ({ EUR: '€', THB: '฿' }[a.waehrung] || a.waehrung);
 const tagName = (t, lang) => { const d = new Date(), k = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; if (t === k(d)) return 'Heute'; d.setDate(d.getDate() - 1); return t === k(d) ? 'Gestern' : new Date(t + 'T12:00').toLocaleDateString('de-DE', lang ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'numeric' }); };
+const lieseReisekasse = () => { try { return localStorage.getItem(KASSE); } catch { return null; } }; // privater Modus
 function ladeKasse() {
-  let t = null; try { t = localStorage.getItem(KASSE); } catch { /* privater Modus */ }
-  kasse = G.ausgaben(t, lies('geldorte', {}));
+  const t = lieseReisekasse();
+  const orte = lies('geldorte', {}), weg = B?.uebernommen();
+  kasse = [...G.ausgaben(t, orte).filter(a => !weg?.has(a.id)), ...(B?.ausgaben() || []).map(a => orte[a.id] ? { ...a, ...orte[a.id], korrigiert: true } : a)].sort((a, b) => (b.tag + b.zeit).localeCompare(a.tag + a.zeit));
   const wahl = (id, k, alle, l) => { if (!l.some(x => x[0] === geldFilter[k])) geldFilter[k] = ''; $(id).innerHTML = [['', alle], ...l].map(([w, n]) => `<option value="${esc(w)}" ${w === geldFilter[k] ? 'selected' : ''}>${esc(n)}</option>`).join(''); };
   wahl('gTag', 'tag', 'Ganze Reise', [...new Set(kasse.map(a => a.tag))].map(x => [x, tagName(x)]));
   wahl('gArt', 'art', 'Alle Arten', [...new Set(kasse.map(a => a.art))].sort((a, b) => a.localeCompare(b, 'de')).map(x => [x, x]));
@@ -420,11 +424,11 @@ function geldListe(ids, wo) {
 function geldEine(id) {
   const a = kasse.find(a => a.id === id); if (!a) return blattZu();
   const e = G.inEuro(a, kursHier()), da = hatOrt(a);
-  blatt(`<b>${original(a)}${a.waehrung !== 'EUR' && e != null ? ' · ' + euroGenau(e) : ''}</b><div>${esc(a.notiz || a.art)}</div><div class="mut">${tagName(a.tag, true)}, ${esc(a.zeit)}${a.notiz ? ', ' + esc(a.art) : ''}<br>${!da ? 'Kein Ort gespeichert.' : a.korrigiert ? 'Ort von dir gesetzt.' : 'Ort beim Eintragen' + (a.genau ? `, auf ${m(a.genau)} genau` : '') + '.'}</div><div class="zeile"><button data-geld-ort="${esc(id)}">${da ? 'Ort korrigieren' : 'Ort setzen'}</button>${a.korrigiert ? `<button data-geld-alt="${esc(id)}">Zurücksetzen</button>` : ''}</div>`, 'geld', a);
+  blatt(`<b>${original(a)}${a.waehrung !== 'EUR' && e != null ? ' · ' + euroGenau(e) : ''}</b><div>${esc(a.notiz || a.art)}</div><div class="mut">${tagName(a.tag, true)}, ${esc(a.zeit)}${a.notiz ? ', ' + esc(a.art) : ''}${a.teil ? '<br>' + esc(a.teil) : ''}<br>${!da ? 'Kein Ort gespeichert.' : a.korrigiert ? 'Ort von dir gesetzt.' : 'Ort beim Eintragen' + (a.genau ? `, auf ${m(a.genau)} genau` : '') + '.'}</div><div class="zeile"><button data-geld-ort="${esc(id)}">${da ? 'Ort korrigieren' : 'Ort setzen'}</button>${a.korrigiert ? `<button data-geld-alt="${esc(id)}">Zurücksetzen</button>` : ''}</div>`, 'geld', a);
 }
 $('gSumme').onclick = () => {
   const l = G.waehle(kasse, geldFilter), ohne = l.filter(a => !hatOrt(a)), fern = l.filter(a => hatOrt(a) && !inStadt(a)), s = G.summe(l, kursHier());
-  punkt = null; blatt(`<b>${euroGenau(s.euro)}</b><div class="mut">${l.length} ${l.length === 1 ? 'Ausgabe' : 'Ausgaben'}${geldFilter.tag ? ', ' + tagName(geldFilter.tag) : ''}${geldFilter.art ? ', ' + esc(geldFilter.art) : ''}${s.ohneKurs ? `<br>${s.ohneKurs} ohne Kurs, nicht in der Summe` : ''}</div>${ohne.length ? `<h2>Ohne Ort, nicht auf der Karte</h2>${ohne.map(geldZeile).join('')}` : ''}${fern.length ? `<h2>Weit weg von ${esc(stadt.name)}</h2>${fern.map(geldZeile).join('')}` : ''}<p class="mut">Eintragen und ändern in der <a href="../fahrtenbuch/ausgaben/" target="_blank" rel="noopener">Reisekasse</a>. Gespeichert ist der Ort, an dem du eingetragen hast.</p>`, 'geld', null); male();
+  punkt = null; blatt(`<b>${euroGenau(s.euro)}</b><div class="mut">${l.length} ${l.length === 1 ? 'Ausgabe' : 'Ausgaben'}${geldFilter.tag ? ', ' + tagName(geldFilter.tag) : ''}${geldFilter.art ? ', ' + esc(geldFilter.art) : ''}${s.ohneKurs ? `<br>${s.ohneKurs} ohne Kurs, nicht in der Summe` : ''}</div>${ohne.length ? `<h2>Ohne Ort, nicht auf der Karte</h2>${ohne.map(geldZeile).join('')}` : ''}${fern.length ? `<h2>Weit weg von ${esc(stadt.name)}</h2>${fern.map(geldZeile).join('')}` : ''}<p class="mut">${B ? 'Gruppenausgaben zählen nur mit deinem Anteil. ' : ''}${lieseReisekasse() ? 'Private Ausgaben änderst du in der <a href="../fahrtenbuch/ausgaben/" target="_blank" rel="noopener">Reisekasse</a>. ' : ''}Gespeichert ist der Ort, an dem du eingetragen hast.</p>`, 'geld', null); male();
 };
 /* Neue Ausgaben zeigen, sobald man aus der Reisekasse zurückkommt */
 const kasseNeu = () => { if (stadt && ansicht === 'vKarte' && !setzen) { ladeKasse(); male(); } };
@@ -600,7 +604,7 @@ function zeichnePlan() {
 /* Mehr */
 function zeichneMehr() {
   const h = lies(sk('hotel'), null), k = lies('kurs:' + stadt.waehrung.code, null);
-  $('vMehr').innerHTML = `
+  $('vMehr').innerHTML = `${B ? '<div class="zeile"><button data-plan>Fahrpläne und Linien</button></div>' : ''}
   <h2>Personen</h2><div class="zeile"><button data-p="-1" aria-label="Weniger">−</button><div class="karte" style="text-align:center;margin:0" id="pZahl">${personen()}</div><button data-p="1" aria-label="Mehr">+</button></div>
   <div id="hotelBox"><h2>Hotel</h2><p class="mut">${h ? (h.halt ? 'Gespeichert: bei ' + esc(ort(stadt, h.halt)?.name) : 'Gespeichert als Standort, nur auf diesem Handy.') : 'Am einfachsten direkt im Hotel antippen. Bleibt nur auf diesem Handy.'}</p><div class="zeile"><button data-h="hier">Ich bin im Hotel</button><button data-h="halt">Nächste Station wählen</button></div>${h ? '<div class="zeile"><button data-h="weg">Hotel entfernen</button></div>' : ''}</div>
   <h2>Wechselkurs</h2><div class="zeile"><input id="kurs" inputmode="decimal" autocomplete="off" aria-label="${esc(stadt.waehrung.code)} für 1 Euro" placeholder="${esc(stadt.waehrung.code)} für 1 Euro" value="${k ? String(k.rate).replace('.', ',') : ''}"><button data-kurs>Tageskurs holen</button></div><p class="mut">${k ? esc(stadt.waehrung.code) + ' für 1 Euro, ' + (k.hand ? 'von Hand' : 'Tageskurs') + ' vom ' + new Date(k.am).toLocaleDateString('de-DE') : 'Ohne Kurs zeigt die App nur ' + esc(stadt.waehrung.code) + '.'}</p>
@@ -608,7 +612,7 @@ function zeichneMehr() {
   <h2>Weitergeben</h2><div class="zeile"><button data-app>App an Mitreisende schicken</button></div>
   <h2>Auf den Startbildschirm</h2><p class="mut">Android, Chrome: Menü mit den drei Punkten, dann „App installieren“ oder „Zum Startbildschirm“.<br>iPhone, Safari: Teilen, dann „Zum Home-Bildschirm“.<br>Einmal mit Internet öffnen, bis oben „offline bereit“ steht.</p>
   ${staedte.length > 1 ? `<h2>Stadt</h2><select id="stadtWahl">${staedte.map(s => `<option value="${esc(s.id)}" ${s.id === stadt.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
-  <h2>Gut zu wissen</h2><ul class="mut" style="padding-left:20px">${stadt.hinweise.map(x => `<li>${esc(x)}</li>`).join('')}<li>Dein Standort bleibt auf dem Handy. Erst „Google Maps öffnen“ führt zu Google.</li><li>Ausgaben auf der Karte kommen aus der Reisekasse im selben Browser. Niemand sonst sieht sie, auch nicht, wenn du die App weitergibst.</li></ul>
+  <h2>Gut zu wissen</h2><ul class="mut" style="padding-left:20px">${stadt.hinweise.map(x => `<li>${esc(x)}</li>`).join('')}<li>Dein Standort bleibt auf dem Handy. Erst „Google Maps öffnen“ führt zu Google.</li><li>Private Ausgaben bleiben auf diesem Handy. Niemand sonst sieht sie, auch nicht, wenn du die App weitergibst.</li>${B ? '<li>Was du in der Kasse für die Gruppe einträgst, liegt bei Google Firebase und ist für alle in der Gruppe sichtbar.</li>' : ''}</ul>
   <details><summary>Preisquellen</summary><table>${Object.values(stadt.tarife).filter(t => t.typ !== 'offen').map(t => `<tr><td>${esc(t.name)}</td><td>${tarifText(t)}</td><td>${t.quelle ? `<a href="${esc(t.quelle.url)}" target="_blank" rel="noopener">${esc(t.quelle.name)}</a>` : 'Richtwert, nicht beim Betreiber belegt'}</td></tr>`).join('')}</table></details>
   <details><summary>Lagedaten und Lizenz</summary><p class="mut">${esc(stadt.geodaten.text)}, ${esc(stadt.geodaten.lizenz)}, Stand ${new Date(stadt.geodaten.stand).toLocaleDateString('de-DE')}. <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">Lizenz</a>, <a href="${stadt.geodaten.quelle}" target="_blank" rel="noopener">Quelle</a>, <a href="staedte/${stadt.id}.json">Datendatei</a>.</p></details>`;
   $('farbWahl').onchange = e => { merke('farbe', e.target.value); farbe(); };
@@ -622,6 +626,7 @@ $('vMehr').onclick = e => {
   if (b.dataset.h === 'halt') sucheAuf('hotel');
   if (b.dataset.h === 'weg') { localStorage.removeItem(K + sk('hotel')); zeichneMehr(); }
   if ('kurs' in b.dataset) holeKurs(true);
+  if ('plan' in b.dataset) geh('vPlan');
   if ('app' in b.dataset) teile('Unterwegs in ' + stadt.name + ': Richtung, Weg und Preis', adresse(''));
 };
 async function holeKurs(tipp) {
@@ -639,11 +644,18 @@ async function lade() {
   stadt = await (await fetch(s.datei)).json(); N = netz(stadt);
   if (stadt.landDatei) {
     const [land, b] = await Promise.all([stadt.landDatei, 'bilder.json'].map(async f => (await fetch(f)).json()));
-    H = hilfe({ $, esc, lies, merke, toast, geh, teile, geld, euro, land, bilder: b.bilder, pos: () => pos, naheHalt: () => { const n = !weitWeg() && nahe(stadt, pos, 12, 2000).find(x => !x.drueben); return n ? n.h.name : ''; } });
+    H = hilfe({ $, esc, lies, merke, toast, geh, teile, geld, euro, land, bilder: b.bilder, kasse: !!firebase, pos: () => pos, naheHalt: () => { const n = !weitWeg() && nahe(stadt, pos, 12, 2000).find(x => !x.drueben); return n ? n.h.name : ''; } });
   }
   $('hilfeKnopf').classList.toggle('hide', !H);
+  if (firebase) {
+    B = kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config: firebase, stadt: () => stadt, pos: () => pos, reisekasse: () => G.ausgaben(lieseReisekasse()), neuGezeichnet: kasseNeu,
+      // Selbst eingetragener Kurs zuerst, dann der aus der Reisekasse, dann der Tageskurs
+      kurs: c => { const k = lies('kurs:' + c, null); let r = null; if (c === 'THB' && !k?.hand) try { r = JSON.parse(localStorage.getItem('reisekasse:set'))?.rate; } catch { /* keine Reisekasse */ } return r > 0 ? r : k?.rate; } });
+    $('kasseKnopf').classList.remove('hide'); $('planKnopf').classList.add('hide'); // sieben Knöpfe passen nicht, Fahrpläne stehen dann unter Mehr
+  }
   try { marken = await M.alle(); } catch { /* privater Modus: App läuft ohne eigene Orte */ }
   history.replaceState(null, ''); zeige('vStart'); gpsAn(); kompass(false); holeKurs();
+  const ein = location.hash; if (B && ein.includes('gruppe=')) { history.replaceState(null, '', location.pathname + location.search); B.einladung(ein); }
   const nach = p.get('nach'); if (nach) { history.replaceState(null, '', location.pathname); los(nach); }
 }
 lade().catch(() => { $('meldung').textContent = 'Die Stadtdaten konnten nicht geladen werden. Bitte mit Internet neu öffnen.'; $('meldung').classList.remove('hide'); });

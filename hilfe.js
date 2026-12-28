@@ -5,13 +5,14 @@ const ANLEITUNG = [
   ['Den Weg finden', ['Unten „Start“ antippen, dann „Wohin?“ und das Ziel eingeben.', 'Die App zeigt Richtung, Linie, Ausstieg und Preis. „Andere Route“ zeigt weitere Wege.', 'Den Preis rechnet sie für die Personenzahl unter „Mehr“.']],
   ['Standort und Richtung', ['Beim ersten Öffnen den Standort erlauben.', 'Der Pfeil zeigt zum nächsten Halt. Antippen schaltet den Kompass ein.', 'Kommt kein Standort: im Handy die Ortung einschalten und dem Browser den Zugriff erlauben.']],
   ['Orte merken', ['Auf der Karte „Hier merken“ antippen oder eine Stelle auswählen.', 'Unter „Orte“ kommen Notiz und Fotos dazu.', 'Orte liegen nur auf diesem Handy. Unter „Orte“ regelmäßig eine Sicherung speichern.']],
-  ['Ausgaben auf der Karte', ['Ausgaben in der Reisekasse eintragen, im selben Browser wie diese App.', 'Auf der Karte „Ausgaben“ einschalten. Der Knopf erscheint, sobald es welche gibt.', 'Oben nach Tag und Art filtern. Der Betrag rechts öffnet die Liste.']],
+  ['Ausgaben auf der Karte', ['Gezeigt werden Ausgaben aus der Reisekasse im selben Browser und dein Anteil an Gruppenausgaben.', 'Auf der Karte „Ausgaben“ einschalten. Der Knopf erscheint, sobald es welche gibt.', 'Oben nach Tag und Art filtern. Der Betrag rechts öffnet die Liste.']],
+  ['Gruppenkasse', ['„Kasse“ antippen und eine Gruppe anlegen oder mit Code beitreten. Die Einladung schickst du unter „Gruppe“.', 'Betrag eingeben, antippen, wer gezahlt hat und für wen. Ohne Netz sendet die App später.', '„Abrechnung“ zeigt, wer wem wie viel zahlt. Vorher die Prüfzahl auf allen Handys vergleichen.', '„Nur für mich“ hält eine Ausgabe privat. Private Einträge liegen nur auf diesem Handy.']],
   ['Mit Bildern verständigen', ['„Zeigebilder“ öffnen, Thema wählen, Bild antippen.', 'Das Handy hinhalten. Dein Gegenüber sieht Bild und Satz in Landessprache.', 'Es tippt die Antwort an, du liest sie auf Deutsch.']],
   ['Sprechen und Zahlen', ['Zuerst wählen, ob ein Mann oder eine Frau spricht. Das ändert die Höflichkeitsform.', 'Der Lautsprecher liest den Satz vor. Ein Tipp auf den Satz zeigt ihn groß.', 'Unter „Zahlen“ einen Betrag eingeben und vorlesen lassen.']],
   ['Ohne Internet', ['Einmal mit Internet öffnen und warten, bis oben „offline bereit“ steht.', 'Danach gehen Karte, Wege, Sätze, Bilder und Nummern ohne Netz. Anrufe brauchen Mobilfunk.', 'Das Vorlesen geht nur offline, wenn die Stimme auf dem Handy installiert ist.']],
-  ['Deine Daten', ['Es gibt kein Konto. Standort, Orte und Einstellungen bleiben auf dem Handy.', 'Links zu Google Maps und zu Quellen öffnen andere Anbieter.', 'Das Vorlesen übernimmt die Stimme deines Handys. Je nach Einstellung verarbeitet ihr Anbieter den Text online.']]];
+  ['Deine Daten', ['Es gibt keine Anmeldung. Standort, Orte und Einstellungen bleiben auf dem Handy.', 'Links zu Google Maps und zu Quellen öffnen andere Anbieter.', 'Das Vorlesen übernimmt die Stimme deines Handys. Je nach Einstellung verarbeitet ihr Anbieter den Text online.']]];
 
-export function hilfe({ $, esc, lies, merke, toast, geh, teile, geld, euro, land, bilder, pos, naheHalt }) {
+export function hilfe({ $, esc, lies, merke, toast, geh, teile, geld, euro, land, bilder, kasse, pos, naheHalt }) {
   let karte = null, antwort = null, thema = 0, kapitel = 0, eingabe = '', tafelZahl = '';
   const L = land, wer = () => lies('sprecher', 'm') === 'w' ? 'w' : 'm';
   const bild = (n, k = '') => bilder[n] ? `<img class="zb ${k}" alt="" src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 128 128">' + bilder[n] + '</svg>')}">` : '';
@@ -80,7 +81,7 @@ export function hilfe({ $, esc, lies, merke, toast, geh, teile, geld, euro, land
       $('vRegeln').innerHTML = `<p class="mut">Stand ${tag(L.stand)}. Keine Rechtsberatung. Regeln ändern sich, im Zweifel gilt die verlinkte Quelle.</p>` + L.regeln.map(g => `<h2>${esc(g.titel)}</h2>` + g.punkte.map(p => `<details><summary><span style="flex:1">${esc(p.titel)}</span>${p.ernst ? '<span class="ernst">Wichtig</span>' : ''}</summary>${esc(p.text)}${quellen(p.quellen)}</details>`).join('')).join('');
     },
     vAnleitung() {
-      $('vAnleitung').innerHTML = ANLEITUNG.map(([t, s], i) => `<details ${i ? '' : 'open'}><summary>${esc(t)}</summary><ol>${s.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>`).join('')
+      $('vAnleitung').innerHTML = ANLEITUNG.filter(([t]) => kasse || t !== 'Gruppenkasse').map(([t, s]) => [t, kasse && t === 'Deine Daten' ? [...s, 'Einträge für die Gruppe liegen bei Google Firebase in Frankfurt. Alle in der Gruppe sehen sie.'] : s]).map(([t, s], i) => `<details ${i ? '' : 'open'}><summary>${esc(t)}</summary><ol>${s.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>`).join('')
         + '<details><summary>Quellen und Lizenzen</summary><p class="mut">Zeigebilder: Noto Emoji, © Google Inc., <a href="lizenzen/noto-emoji.txt" target="_blank" rel="noopener">Apache-Lizenz 2.0</a>. Quellen zu Nummern und Regeln stehen direkt beim Eintrag, Kartendaten unter „Mehr“.</p></details>';
     },
     vTafel() {

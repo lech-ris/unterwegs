@@ -1,0 +1,263 @@
+import * as R from './gruppe.js';
+import { wolke } from './wolke.js';
+
+/* Gruppenkasse: Oberfläche, Speicher auf dem Handy und Abgleich. Jeder Eintrag liegt zuerst hier und gilt erst als gesendet, wenn der Server ihn bestätigt. */
+const ARTEN = ['Essen', 'Transport', 'Hotel', 'Ausflug', 'Einkauf', 'Gesundheit', 'Sonstiges'];
+const TITEL = { vKasse: 'Kasse', vBuchung: 'Ausgabe', vAbrechnung: 'Abrechnung', vGruppe: 'Gruppe', vUebernahme: 'Aus der Reisekasse' };
+const p2 = n => String(n).padStart(2, '0'), tagVon = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, zeitVon = d => p2(d.getHours()) + ':' + p2(d.getMinutes());
+const eur = c => (c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+
+export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config, stadt, pos, kurs, reisekasse, neuGezeichnet }) {
+  const W = wolke(config, { lies, merke });
+  /* Speicher: je Gruppe ein Schlüssel. Vor jeder Änderung frisch lesen, falls die App zweimal offen ist. */
+  const ids = () => lies('gruppen', []), lade = id => lies('gruppe:' + id, null), aktiv = () => { const l = ids(), a = lies('gruppe', ''); return lade(l.includes(a) ? a : l[0]); };
+  function aendere(id, f) {
+    const g = lade(id); if (!g) return null; f(g);
+    try { localStorage.setItem('unterwegs:gruppe:' + id, JSON.stringify(g)); } catch { toast('Speicher voll, nicht gesichert'); return null; }
+    return g;
+  }
+  const personen = g => Object.entries(g.personen).filter(([, p]) => !p.weg).map(([id, p]) => ({ id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const nameIn = g => id => g.personen[id]?.name || 'Unbekannt', liste = g => Object.values(g.eintraege);
+  const offene = g => liste(g).filter(e => e.offen && !e.privat).length + Object.values(g.personen).filter(p => p.offen).length;
+  const zeichen = c => c === 'EUR' ? '€' : c === stadt().waehrung.code ? stadt().waehrung.zeichen : c === 'THB' ? '฿' : c;
+  const original = e => (e.betrag / 100).toLocaleString('de-DE', { minimumFractionDigits: e.betrag % 100 ? 2 : 0, maximumFractionDigits: 2 }) + ' ' + zeichen(e.waehrung);
+  const uhrText = t => new Date(t).toLocaleString('de-DE', tagVon(new Date(t)) === tagVon(new Date()) ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+  /* Abgleich */
+  let laeuft = false, nochmal = false, fehler = '', sicht = '', wartend = '';
+  const FELDER = ['typ', 'notiz', 'kat', 'betrag', 'waehrung', 'kurs', 'zahler', 'fuer', 'tag', 'zeit', 'autor', 'weg'];
+  const geraet = async (id, person) => { const uid = await W.uid(); await W.schreib([{ pfad: `gruppen/${id}/geraete/${uid}`, felder: { person }, zeit: 'gesehen' }]); return uid; };
+  async function einer(id, voll) {
+    let g = lade(id), gesendet = false; const uid = await W.uid();
+    // Neues Konto auf diesem Handy, etwa nach gelöschten Browserdaten: mit dem Code wieder anmelden
+    if (g.uid !== uid) { await geraet(id, g.ich); g = aendere(id, x => { x.uid = uid; x.gemeldet = Date.now(); }); }
+    for (const [pid, p] of Object.entries(g.personen)) if (p.offen) {
+      await W.schreib([{ pfad: `gruppen/${id}/personen/${pid}`, felder: { name: p.name, weg: !!p.weg }, zeit: 'geaendert' }]); gesendet = true;
+      aendere(id, x => { if (x.personen[pid].name === p.name && !!x.personen[pid].weg === !!p.weg) delete x.personen[pid].offen; });
+    }
+    let abgelehnt = 0;
+    for (const e of liste(g)) if (e.offen && !e.privat) {
+      const f = Object.fromEntries(FELDER.map(k => [k, e[k]])); f.weg = !!e.weg; f.lat = e.ortTeilen ? e.lat : null; f.lon = e.ortTeilen ? e.lon : null;
+      try { await W.schreib([{ pfad: `gruppen/${id}/eintraege/${e.id}`, felder: f, zeit: 'geaendert' }]); gesendet = true; }
+      catch (x) { if (x.status !== 400 && x.status !== 403) throw x; abgelehnt++; continue; } // ein abgelehnter Eintrag darf die anderen nicht aufhalten
+      aendere(id, x => { if (x.eintraege[e.id]?.offen === e.offen) x.eintraege[e.id].offen = 0; });
+    }
+    if (gesendet || !(Date.now() - g.gemeldet < 6e5)) { await geraet(id, g.ich); aendere(id, x => { x.gemeldet = Date.now(); }); }
+    const seit = voll ? {} : g.seit || {}, [P, E, G] = await Promise.all([W.liste(`gruppen/${id}`, 'personen', seit.personen), W.liste(`gruppen/${id}`, 'eintraege', seit.eintraege), voll ? W.liste(`gruppen/${id}`, 'geraete') : null]);
+    // Eine Minute Überlappung: Der Server kann Einträge minimal versetzt sichtbar machen
+    const bis = (l, alt) => l.length ? new Date(Math.max(...l.map(x => Date.parse(x.geaendert))) - 6e4).toISOString() : alt;
+    aendere(id, x => {
+      for (const p of P) if (!x.personen[p.id]?.offen) x.personen[p.id] = { name: p.name, ...(p.weg ? { weg: true } : {}) };
+      for (const { geaendert, ...e } of E) {
+        const da = x.eintraege[e.id]; if (da?.offen) continue;
+        // Den eigenen, nicht geteilten Ort behält nur dieses Handy
+        x.eintraege[e.id] = { ...e, offen: 0, ortTeilen: e.lat != null, ...(da && e.lat == null ? { lat: da.lat, lon: da.lon } : {}), ...(da?.quelle ? { quelle: da.quelle } : {}) };
+      }
+      if (G) x.geraete = G.map(({ person, gesehen }) => ({ person, gesehen }));
+      x.seit = { personen: bis(P, x.seit?.personen), eintraege: bis(E, x.seit?.eintraege) }; x.abgleich = Date.now(); delete x.tot;
+    });
+    if (abgelehnt) throw new Error(`${abgelehnt} ${abgelehnt === 1 ? 'Eintrag' : 'Einträge'} vom Server abgelehnt`);
+  }
+  async function abgleich(voll) {
+    if (laeuft) { nochmal = nochmal || (voll ? 'voll' : 'neu'); return; }
+    const a = aktiv(); if (!a) return;
+    if (!navigator.onLine) { fehler = 'Kein Netz'; return stand(); }
+    laeuft = true; fehler = ''; stand();
+    for (const id of ids()) if (id === a.id || offene(lade(id))) try { await einer(id, voll); } catch (e) {
+      if (e.status === 403) { aendere(id, g => { g.tot = true; }); fehler = 'Kein Zugriff auf die Gruppe'; } else fehler = e.status === 0 ? 'Keine Verbindung' : e.message;
+    }
+    laeuft = false; auffrischen(); neuGezeichnet();
+    if (nochmal) { const v = nochmal === 'voll'; nochmal = false; await abgleich(v); }
+  }
+  const standText = g => { const n = offene(g); return laeuft ? 'Gleicht ab …' : g.tot ? 'Die Gruppe ist gelöscht oder nicht erreichbar. Deine Kopie bleibt auf diesem Handy.' : fehler ? `${fehler}${n ? `. ${n} noch nicht gesendet` : ''}` : n ? `${n} noch nicht gesendet` : g.abgleich ? `Abgeglichen um ${uhrText(g.abgleich)}` : 'Noch nicht abgeglichen'; };
+  function stand() { const e = document.querySelector('[data-stand]'), g = aktiv(); if (e && g) { e.textContent = standText(g); e.className = !laeuft && (fehler || g.tot) ? 'warn' : 'mut'; } }
+  /* Nach dem Abgleich neu zeichnen, aber niemandem das Tippen unterbrechen */
+  let neuDabei = false, fund = null; // laufender Beitritt, darf nicht überzeichnet werden
+  function auffrischen() { if (!fund && !neuDabei && aktiv() && ['vKasse', 'vAbrechnung', 'vGruppe'].includes(sicht) && !$(sicht).contains(document.activeElement?.closest('input,select'))) zeichne(sicht, true); else stand(); }
+
+  /* Kasse */
+  const eingabe = (id, text, wert = '', max = 40) => `<label for="${id}">${text}</label><input id="${id}" autocomplete="off" maxlength="${max}" value="${esc(wert)}">`;
+  const anfang = weitere => `
+    ${weitere ? '' : '<section class="karte"><b>Gemeinsam ausgeben, am Ende abrechnen</b><p class="mut">Jeder trägt auf dem eigenen Handy ein, was er für die Gruppe bezahlt hat. Die App rechnet aus, wer wem wie viel schuldet. Ohne Anmeldung, für beliebig viele Personen, auf Android und iPhone.</p></section>'}
+    <h2>Neue Gruppe</h2>${eingabe('gName', 'Name der Gruppe', '', 60)}${eingabe('gIch', 'Dein Name')}<div class="zeile"><button class="haupt" data-k="anlegen">Gruppe anlegen</button></div>
+    <h2>Mit Code beitreten</h2>${eingabe('gCode', 'Gruppencode', wartend ? R.codeText(wartend) : '', 200)}<div class="zeile"><button data-k="suchen" ${wartend ? 'class="haupt"' : ''}>Gruppe suchen</button></div>
+    <p class="mut">iPhone: Lege die App zuerst auf den Home-Bildschirm und tritt dann dort bei. Safari und die App auf dem Home-Bildschirm haben getrennte Daten.</p>
+    <p class="mut">Gruppendaten liegen bei Google Firebase. Wer den Code kennt, kann beitreten und alles in der Gruppe sehen.</p>`;
+  const zeile = (g, e) => {
+    const n = nameIn(g), z = e.typ === 'zahlung', a = R.anteile(e).get(g.ich);
+    return `<button class="liste" data-e="${esc(e.id)}"><span><b>${z ? `${esc(n(e.zahler))} an ${esc(n(e.fuer[0]))}` : esc(e.notiz || e.kat)}</b><span class="mut">${e.privat ? 'Nur für dich' : z ? 'Rückzahlung' : `${esc(n(e.zahler))} hat gezahlt`}${e.offen && !e.privat ? ', noch nicht gesendet' : ''}</span></span><span class="r">${original(e)}${z || e.privat ? '' : `<br><span class="mut">${a == null ? 'ohne dich' : 'dein Teil ' + eur(a)}</span>`}</span></button>`;
+  };
+  function zeichneKasse() {
+    const g = aktiv(); if (!g) return anfang();
+    const s = R.salden(liste(g), Object.keys(g.personen)), ich = s.get(g.ich) || 0, L = liste(g).filter(e => !e.weg).sort((a, b) => (b.tag + b.zeit + b.id).localeCompare(a.tag + a.zeit + a.id));
+    let tag = '', o = ''; for (const e of L) { if (e.tag !== tag) { tag = e.tag; o += `<h2>${tagName(tag, true)}</h2>`; } o += zeile(g, e); }
+    return `${ids().length > 1 ? `<select id="gWahl" aria-label="Gruppe">${ids().map(id => `<option value="${id}" ${id === g.id ? 'selected' : ''}>${esc(lade(id).name)}</option>`).join('')}</select>` : ''}
+    <section class="karte" style="margin-top:8px"><div class="mut">${esc(g.name)}</div><div class="gross">${ich ? (ich > 0 ? 'Du bekommst ' : 'Du schuldest ') + eur(Math.abs(ich)) : 'Alles ausgeglichen'}</div><div data-stand role="status" class="mut"></div><div class="zeile" style="margin-bottom:0"><button data-geh="vAbrechnung">Abrechnung</button><button data-geh="vGruppe">Gruppe</button></div></section>
+    <button class="haupt" style="width:100%;min-height:56px;font-size:18px" data-k="neu">Ausgabe eintragen</button>
+    ${kandidaten(g).length ? '<div class="zeile"><button data-geh="vUebernahme">Aus der Reisekasse übernehmen</button></div>' : ''}
+    ${o || `<p class="mut">Noch nichts eingetragen. ${personen(g).length < 2 ? 'Lade unter „Gruppe“ zuerst die anderen ein.' : ''}</p>`}`;
+  }
+
+  /* Eintragen. Der Entwurf wird laufend gemerkt, falls das Handy die App beendet. */
+  let D = lies('buchung', null);
+  const halte = () => merke('buchung', D);
+  function entwurf(g, o = {}) {
+    const d = new Date(), P = pos();
+    D = { g: g.id, id: null, betrag: '', waehrung: lies('kassenwaehrung', '') === 'EUR' ? 'EUR' : stadt().waehrung.code, kurs: '', kat: '', notiz: '', zahler: g.ich, fuer: personen(g).map(p => p.id), tag: tagVon(d), zeit: zeitVon(d), privat: false, ortTeilen: false, lat: P ? +P.lat.toFixed(5) : null, lon: P ? +P.lon.toFixed(5) : null, hier: true, ...o }; halte();
+  }
+  const kursZahl = () => D.waehrung === 'EUR' ? 1 : +String(D.kurs || kurs(D.waehrung) || '').replace(',', '.') || 0;
+  const alsText = b => (b / 100).toLocaleString('de-DE', { useGrouping: false, minimumFractionDigits: b % 100 ? 2 : 0 });
+  function zeichneBuchung() {
+    const g = D && lade(D.g); if (!g) return '<p class="mut">Keine Ausgabe offen.</p>';
+    const alt = D.id && g.eintraege[D.id], fremd = alt && alt.autor !== g.ich, n = nameIn(g);
+    if (alt && (fremd || alt.typ === 'zahlung')) return `<section class="karte"><div class="gross">${original(alt)}</div><b>${alt.typ === 'zahlung' ? 'Rückzahlung' : esc(alt.notiz || alt.kat)}</b><p class="mut">${tagName(alt.tag, true)}, ${esc(alt.zeit)}<br>${esc(n(alt.zahler))} ${alt.typ === 'zahlung' ? 'an ' + esc(n(alt.fuer[0])) : 'hat gezahlt, für ' + alt.fuer.map(p => esc(n(p))).join(', ')}${alt.waehrung !== 'EUR' ? `<br>${eur(R.cent(alt))}, Kurs ${String(alt.kurs).replace('.', ',')}` : ''}</p><p class="mut">Eingetragen von ${esc(n(alt.autor))}.${fremd ? ` Nur ${esc(n(alt.autor))} kann das ändern.` : ''}</p>${fremd ? '' : '<div class="zeile"><button data-k="weg">Löschen</button></div>'}</section>`;
+    const leute = personen(g), extra = [...new Set([D.zahler, ...D.fuer])].filter(p => !leute.some(l => l.id === p)).map(id => ({ id, name: n(id) })), alle = [...leute, ...extra];
+    const chip = (art, p, an) => `<button type="button" data-${art}="${esc(p.id)}" aria-pressed="${an}">${esc(p.name)}${p.id === g.ich ? ' (du)' : ''}</button>`;
+    return `<form id="bForm" autocomplete="off">
+    <div class="zeile"><input id="bBetrag" inputmode="decimal" enterkeyhint="done" placeholder="0" aria-label="Betrag" style="font-size:26px;height:60px;flex:3" value="${esc(D.betrag)}"><button type="button" data-k="waehrung" style="font-size:20px" aria-label="Währung wechseln">${zeichen(D.waehrung)}</button></div>
+    <div id="bInfo" class="mut" role="status"></div>
+    <div class="chips">${ARTEN.map(a => `<button type="button" data-kat="${a}" aria-pressed="${D.kat === a}">${a}</button>`).join('')}</div>
+    <input id="bNotiz" maxlength="200" placeholder="Wofür? (optional)" aria-label="Wofür" value="${esc(D.notiz)}">
+    ${D.privat ? '' : `<h2>Wer hat gezahlt?</h2><div class="chips">${alle.map(p => chip('zahler', p, D.zahler === p.id)).join('')}</div><h2>Für wen?</h2><div class="chips"><button type="button" data-k="alle">Alle</button>${alle.map(p => chip('fuer', p, D.fuer.includes(p.id))).join('')}</div>`}
+    ${alt && !alt.privat ? '' : `<label class="wahl"><input type="checkbox" id="bPrivat" ${D.privat ? 'checked' : ''}> Nur für mich, niemand sonst sieht es</label>`}
+    ${D.privat || D.lat == null ? '' : `<label class="wahl"><input type="checkbox" id="bOrt" ${D.ortTeilen ? 'checked' : ''}> Ort mit der Gruppe teilen</label>`}
+    <details><summary>Datum, Uhrzeit, Kurs</summary><div class="zeile"><input type="date" id="bTag" aria-label="Datum" value="${esc(D.tag)}"><input type="time" id="bZeit" aria-label="Uhrzeit" value="${esc(D.zeit)}"></div>${D.waehrung === 'EUR' ? '' : `<label for="bKurs">${esc(D.waehrung)} für 1 Euro</label><input id="bKurs" inputmode="decimal" value="${esc(String(D.kurs || kurs(D.waehrung) || '').replace('.', ','))}">`}</details>
+    <div class="zeile"><button class="haupt" style="min-height:56px;font-size:18px">${D.id ? 'Ändern' : 'Sichern'}</button></div>${D.id ? '<div class="zeile"><button type="button" data-k="weg">Löschen</button></div>' : ''}</form>`;
+  }
+  function info() {
+    const e = $('bInfo'), b = R.betragAus(D.betrag), k = kursZahl(); if (!e) return;
+    e.textContent = !b ? '' : !k ? 'Kein Kurs. Bitte unten bei „Datum, Uhrzeit, Kurs“ eintragen.' : (D.waehrung === 'EUR' ? '' : eur(R.cent({ betrag: b, waehrung: D.waehrung, kurs: k })) + (D.privat || D.fuer.length < 2 ? '' : ', ')) + (D.privat || D.fuer.length < 2 ? '' : `je Person ${eur(Math.round(R.cent({ betrag: b, waehrung: D.waehrung, kurs: k }) / D.fuer.length))}`);
+  }
+  function sichere() {
+    const g = lade(D.g), b = R.betragAus(D.betrag), k = kursZahl(); if (!g) return;
+    if (!b) { toast('Bitte einen Betrag eingeben'); return $('bBetrag').focus(); }
+    if (!(k > 0)) { toast('Bitte den Wechselkurs eintragen'); $('bKurs').closest('details').open = true; return $('bKurs').focus(); }
+    if (!D.privat && !D.fuer.length) return toast('Bitte wählen, für wen');
+    if (!D.tag) return toast('Bitte ein Datum wählen');
+    const id = D.id || R.kennung(), alt = g.eintraege[id], ort = D.hier && D.tag !== tagVon(new Date()) ? { lat: null, lon: null } : { lat: D.lat, lon: D.lon }; // nachgetragen: der jetzige Ort wäre falsch
+    const e = { id, typ: 'ausgabe', betrag: b, waehrung: D.waehrung, kurs: k, kat: D.kat || 'Sonstiges', notiz: D.notiz.trim(), zahler: D.privat ? g.ich : D.zahler, fuer: D.privat ? [g.ich] : D.fuer, tag: D.tag, zeit: D.zeit || '', ...ort, ortTeilen: !D.privat && D.ortTeilen && ort.lat != null, privat: D.privat, autor: g.ich, weg: false, offen: (alt?.offen || 0) + 1 + Date.now() % 1e6, ...(D.quelle ? { quelle: D.quelle } : {}) };
+    if (!aendere(D.g, x => { x.eintraege[id] = e; })) return;
+    merke('kassenwaehrung', D.waehrung); D = null; halte(); navigator.storage?.persist?.().catch(() => {});
+    toast((alt ? 'Geändert: ' : 'Gesichert: ') + original(e)); neuGezeichnet(); history.back(); abgleich();
+  }
+
+  /* Abrechnung */
+  function zeichneAbrechnung() {
+    const g = aktiv(); if (!g) return anfang();
+    const n = nameIn(g), l = liste(g), s = R.salden(l, Object.entries(g.personen).filter(([, p]) => !p.weg).map(([id]) => id)), Z = R.zahlungen(s), o = offene(g), zahl = R.zaehlen(l);
+    const zuletzt = p => Math.max(0, ...(g.geraete || []).filter(x => x.person === p).map(x => Date.parse(x.gesehen)));
+    return `${R.ausgeglichen(s) ? '' : '<p class="warn">Die Rechnung geht nicht auf. Bitte noch nichts bezahlen und den Fehler melden.</p>'}
+    ${o ? `<p class="warn">${o} ${o === 1 ? 'Eintrag' : 'Einträge'} auf diesem Handy noch nicht gesendet. Die anderen sehen eine andere Rechnung.</p>` : ''}
+    <h2>Wer zahlt wem?</h2>${Z.map((z, i) => `<section class="karte"><div class="neben"><span>${esc(n(z.von))} an ${esc(n(z.an))}</span><b>${eur(z.cent)}</b></div><div class="zeile" style="margin-bottom:0"><button data-zahl="${i}">Als bezahlt eintragen</button></div></section>`).join('') || '<p>Niemand schuldet jemandem etwas.</p>'}
+    <h2>Stand je Person</h2>${[...s].sort((a, b) => b[1] - a[1]).map(([p, c]) => `<div class="liste karte" style="margin-bottom:6px"><span><b>${esc(n(p))}</b><span class="mut">${zuletzt(p) ? 'Zuletzt abgeglichen: ' + uhrText(zuletzt(p)) : 'Ohne eigenes Handy in der Gruppe'}</span></span><span class="r" style="color:var(--${c < 0 ? 'bad' : 'ok'})">${c > 0 ? '+' : ''}${eur(c)}</span></div>`).join('')}
+    <h2>Vor dem Bezahlen prüfen</h2><p>${zahl.length} ${zahl.length === 1 ? 'Eintrag' : 'Einträge'}, Prüfzahl <b>${R.pruefzahl(l)}</b></p><p class="mut">Steht auf allen Handys dieselbe Prüfzahl, haben alle dieselben Einträge. Weicht sie ab, dort „Jetzt abgleichen“ antippen.</p>
+    <div class="zeile"><button data-k="voll">Jetzt abgleichen</button></div><div data-stand role="status" class="mut"></div>`;
+  }
+
+  /* Gruppe */
+  function zeichneGruppe() {
+    const g = aktiv(); if (!g || neuDabei) return anfang(!!g);
+    const genutzt = new Set(liste(g).filter(e => !e.weg).flatMap(e => [e.zahler, e.autor, ...e.fuer]).concat(g.ich, (g.geraete || []).map(x => x.person)));
+    return `<section class="karte"><div class="mut">Gruppencode</div><div class="gross" style="font-size:24px;user-select:all">${R.codeText(g.id)}</div><p class="mut">Wer den Code kennt, kann beitreten und alles sehen. Mit dem Code kommst du auch auf einem neuen Handy wieder hinein.</p><div class="zeile" style="margin-bottom:0"><button class="haupt" data-k="einladen">Einladung schicken</button></div></section>
+    <h2>Personen</h2>${personen(g).map(p => `<div class="zeile"><input data-name="${p.id}" maxlength="40" aria-label="Name" style="flex:4" value="${esc(p.name)}">${genutzt.has(p.id) ? '' : `<button data-raus="${p.id}" aria-label="${esc(p.name)} entfernen">×</button>`}</div>`).join('')}
+    <div class="zeile"><input id="gNeu" maxlength="40" placeholder="Person ohne Handy" aria-label="Name der neuen Person" style="flex:2"><button data-k="person">Dazu</button></div><p class="mut">Wer ein Handy hat, tritt selbst mit dem Code bei. Kinder oder andere ohne Handy trägst du hier ein.</p>
+    <h2>Daten</h2><div class="zeile"><button data-k="csv">Als Tabelle speichern (CSV)</button></div><p class="mut">Die Datei öffnet sich in Google Tabellen oder Excel. Private Einträge sind nur auf diesem Handy, sichere sie so.</p>
+    <details><summary>So funktioniert die Kasse</summary><ul class="mut" style="padding-left:20px"><li>Trage jede Ausgabe nur einmal ein: der, der bezahlt hat, oder jemand für ihn.</li><li>Der Betrag wird gleichmäßig auf alle unter „Für wen?“ verteilt.</li><li>Ohne Netz geht alles weiter. Gesendet wird, sobald die App mit Netz offen ist.</li><li>Ändern und löschen kann nur, wer eingetragen hat.</li><li>Der Kurs steht fest im Eintrag. So rechnen alle Handys gleich.</li><li>„Ort mit der Gruppe teilen“ ist aus, bis du es einschaltest.</li><li>„Als bezahlt eintragen“ überweist kein Geld. Es hält nur fest, dass jemand gezahlt hat.</li></ul></details>
+    <h2>Gruppen</h2><div class="zeile"><button data-k="weitere">Weitere Gruppe</button><button data-k="verlassen">Verlassen</button></div>${g.gruender ? '<div class="zeile"><button data-k="loeschen">Gruppe für alle löschen</button></div>' : ''}`;
+  }
+  const nameOk = t => (t || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  const netz = async (b, f) => { b.disabled = true; try { await f(); } catch (e) { toast(e.status === 0 ? 'Keine Verbindung' : 'Geht gerade nicht: ' + e.message); } finally { b.disabled = false; } };
+  function dazu(g) { localStorage.setItem('unterwegs:gruppe:' + g.id, JSON.stringify(g)); merke('gruppen', [...new Set([...ids(), g.id])]); merke('gruppe', g.id); wartend = ''; neuDabei = false; navigator.storage?.persist?.().catch(() => {}); }
+  async function anlegen() {
+    const name = nameOk($('gName').value), ich = nameOk($('gIch').value); if (!name || !ich) return toast('Bitte beide Namen eintragen');
+    const uid = await W.uid(), id = R.neuerCode(), p = R.kennung();
+    await W.schreib([{ pfad: 'gruppen/' + id, felder: { name, gruender: uid }, zeit: 'angelegt' }]); await geraet(id, p);
+    dazu({ id, name, gruender: true, ich: p, uid, personen: { [p]: { name: ich, offen: 1 } }, eintraege: {} }); geh('vGruppe'); zeichne('vGruppe'); abgleich(true);
+  }
+  async function suchen() {
+    const id = R.codeAus($('gCode').value); if (!id) return toast('Der Code hat zwölf Zeichen, etwa ABCD-EFGH-JKLM');
+    if (ids().includes(id)) { merke('gruppe', id); wartend = ''; neuDabei = false; geh('vKasse'); return zeichne('vKasse'); }
+    const d = await W.hol('gruppen/' + id); if (!d) return toast('Keine Gruppe mit diesem Code');
+    const p = R.kennung(), uid = await geraet(id, p), P = (await W.liste('gruppen/' + id, 'personen')).filter(x => !x.weg);
+    fund = { id, name: d.name, uid, p, gruender: d.gruender === uid, P };
+    $(sicht).innerHTML = `<h2>${esc(d.name)}</h2><p>Wer bist du?</p><div class="chips">${P.map(x => `<button data-bin="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div><p class="mut">Tippe deinen Namen nur an, wenn du es wirklich bist. Sonst trage dich neu ein.</p>${eingabe('gIch', 'Neu dabei: dein Name')}<div class="zeile"><button class="haupt" data-k="beitreten">Beitreten</button></div>`;
+  }
+  async function beitreten(pid) {
+    const ich = pid ? '' : nameOk($('gIch').value); if (!pid && !ich) return toast('Bitte deinen Namen eintragen');
+    if (!pid && fund.P.some(x => x.name.toLowerCase() === ich.toLowerCase())) return toast('Den Namen gibt es schon. Tippe ihn oben an oder nimm einen anderen.');
+    if (pid) await geraet(fund.id, pid);
+    dazu({ id: fund.id, name: fund.name, gruender: fund.gruender, ich: pid || fund.p, uid: fund.uid, personen: { ...Object.fromEntries(fund.P.map(x => [x.id, { name: x.name }])), ...(pid ? {} : { [fund.p]: { name: ich, offen: 1 } }) }, eintraege: {} });
+    fund = null; toast('Willkommen in der Gruppe'); geh('vKasse'); zeichne('vKasse'); abgleich(true);
+  }
+  function vergiss(id) { localStorage.removeItem('unterwegs:gruppe:' + id); merke('gruppen', ids().filter(x => x !== id)); neuGezeichnet(); geh('vKasse'); zeichne('vKasse'); }
+  async function loeschen(g) {
+    const P = 'gruppen/' + g.id, uid = await W.uid(), l = (await Promise.all(['eintraege', 'personen', 'geraete'].map(async s => (await W.liste(P, s)).map(x => `${P}/${s}/${x.id}`)))).flat().filter(p => !p.endsWith('/' + uid));
+    for (let i = 0; i < l.length; i += 300) await W.schreib(l.slice(i, i + 300).map(pfad => ({ pfad, weg: true })));
+    await W.schreib([{ pfad: `${P}/geraete/${uid}`, weg: true }, { pfad: P, weg: true }]); vergiss(g.id); toast('Gruppe gelöscht');
+  }
+
+  /* Übernahme aus der Reisekasse: dort wird nichts geändert */
+  const uebernommen = () => new Set(ids().flatMap(id => liste(lade(id)).filter(e => e.quelle && !e.weg).map(e => e.quelle)));
+  const kandidaten = () => { const u = uebernommen(); return reisekasse().filter(a => !u.has(a.id)); };
+  const zeichneUebernahme = () => `<p class="mut">Tippe eine Ausgabe an, um sie mit der Gruppe zu teilen. In der Reisekasse bleibt sie unverändert stehen.</p>${kandidaten().slice(0, 60).map(a => `<button class="liste" data-rk="${esc(a.id)}"><span><b>${esc(a.notiz || a.art)}</b><span class="mut">${tagName(a.tag)} ${esc(a.zeit)}, ${esc(a.art)}</span></span><span class="r">${a.betrag.toLocaleString('de-DE')} ${zeichen(a.waehrung)}</span></button>`).join('') || '<p>Alles übernommen.</p>'}`;
+
+  const ZEICHNE = { vKasse: zeichneKasse, vBuchung: zeichneBuchung, vAbrechnung: zeichneAbrechnung, vGruppe: zeichneGruppe, vUebernahme: zeichneUebernahme };
+  function zeichne(v, still) {
+    if (!still) fund = null; if (sicht === 'vGruppe' && v !== 'vGruppe') neuDabei = false;
+    sicht = TITEL[v] ? v : ''; if (!sicht) return;
+    const offen = still && $(v).querySelector('details')?.open; $(v).innerHTML = ZEICHNE[v](); if (offen) $(v).querySelector('details').open = true;
+    stand(); if (v === 'vBuchung') info();
+    if (v === 'vKasse' && $('gWahl')) $('gWahl').onchange = e => { merke('gruppe', e.target.value); zeichne('vKasse'); abgleich(); };
+    if (!still && ['vKasse', 'vAbrechnung'].includes(v)) abgleich(v === 'vAbrechnung');
+    if (v === 'vBuchung' && D && !D.id && !D.betrag) $('bBetrag')?.focus();
+  }
+  const anders = () => { const auf = $('vBuchung').querySelector('details')?.open; halte(); $('vBuchung').innerHTML = zeichneBuchung(); if (auf) $('vBuchung').querySelector('details').open = true; info(); };
+  function klick(ev) {
+    const b = ev.target.closest('button'), g = aktiv(); if (!b) return; const d = b.dataset, k = d.k;
+    if (d.geh) return geh(d.geh);
+    if (d.e) { const e = g.eintraege[d.e]; D = { ...e, g: g.id, betrag: alsText(e.betrag), kurs: String(e.kurs) }; halte(); return geh('vBuchung'); }
+    if (d.rk) { const a = reisekasse().find(a => a.id === d.rk); if (!a) return; entwurf(g, { betrag: alsText(Math.round(a.betrag * 100)), waehrung: a.waehrung, kurs: a.kurs ? String(a.kurs) : '', kat: a.art, notiz: a.notiz.slice(0, 200), tag: a.tag, zeit: a.zeit.slice(0, 5), lat: a.lat, lon: a.lon, hier: false, quelle: a.id }); return geh('vBuchung'); }
+    if (d.kat) { D.kat = D.kat === d.kat ? '' : d.kat; return anders(); }
+    if (d.zahler) { D.zahler = d.zahler; return anders(); }
+    if (d.fuer) { D.fuer = D.fuer.includes(d.fuer) ? D.fuer.filter(p => p !== d.fuer) : [...D.fuer, d.fuer]; return anders(); }
+    if (d.bin) return netz(b, () => beitreten(d.bin));
+    if (d.raus) { aendere(g.id, x => { x.personen[d.raus].weg = true; x.personen[d.raus].offen = 1; }); zeichne('vGruppe', true); return abgleich(); }
+    if (d.zahl) {
+      if (!sicher(b, 'Wirklich bezahlt? Nochmal tippen')) return;
+      const z = R.zahlungen(R.salden(liste(g)))[+d.zahl], t = new Date(), id = R.kennung(); if (!z) return zeichne('vAbrechnung');
+      aendere(g.id, x => { x.eintraege[id] = { id, typ: 'zahlung', betrag: z.cent, waehrung: 'EUR', kurs: 1, kat: '', notiz: '', zahler: z.von, fuer: [z.an], tag: tagVon(t), zeit: zeitVon(t), lat: null, lon: null, ortTeilen: false, privat: false, autor: g.ich, weg: false, offen: 1 }; });
+      toast('Rückzahlung eingetragen'); return zeichne('vAbrechnung');
+    }
+    if (k === 'neu') { if (!D || D.id || D.quelle || D.g !== g.id || !D.betrag) entwurf(g); return geh('vBuchung'); }
+    if (k === 'waehrung') { D.waehrung = D.waehrung === 'EUR' ? stadt().waehrung.code : 'EUR'; D.kurs = ''; return anders(); }
+    if (k === 'alle') { D.fuer = personen(lade(D.g)).map(p => p.id); return anders(); }
+    if (k === 'weg' && sicher(b, 'Wirklich löschen?')) { aendere(D.g, x => { const e = x.eintraege[D.id]; if (e.privat) delete x.eintraege[D.id]; else { e.weg = true; e.offen = (e.offen || 0) + 1 + Date.now() % 1e6; } }); D = null; halte(); toast('Gelöscht'); neuGezeichnet(); history.back(); return abgleich(); }
+    if (k === 'voll') return abgleich(true);
+    if (k === 'anlegen') return netz(b, anlegen);
+    if (k === 'suchen') return netz(b, suchen);
+    if (k === 'beitreten') return netz(b, () => beitreten());
+    if (k === 'einladen') return teile(`Komm in unsere Gruppenkasse „${g.name}“.\n\nCode: ${R.codeText(g.id)}\n\n1. Link öffnen\n2. App auf den Startbildschirm legen (iPhone: Teilen, „Zum Home-Bildschirm“)\n3. Dort „Kasse“ antippen und den Code eingeben`, adresse('#gruppe=' + g.id)); // hinter #, damit der Code nicht an den Webserver geht
+    if (k === 'person') { const n = nameOk($('gNeu').value); if (!n) return toast('Bitte einen Namen eintragen'); if (personen(g).some(p => p.name.toLowerCase() === n.toLowerCase())) return toast('Den Namen gibt es schon'); aendere(g.id, x => { x.personen[R.kennung()] = { name: n, offen: 1 }; }); zeichne('vGruppe', true); return abgleich(); }
+    if (k === 'csv') return herunter(new Blob([R.csv(liste(g).sort((a, b) => (a.tag + a.zeit).localeCompare(b.tag + b.zeit)), nameIn(g))], { type: 'text/csv' }), `kasse-${tagVon(new Date())}.csv`);
+    if (k === 'weitere') { neuDabei = true; $('vGruppe').innerHTML = anfang(true); return scrollTo(0, 0); }
+    if (k === 'verlassen') { const o = offene(g), p = liste(g).filter(e => e.privat && !e.weg).length; if (!sicher(b, o || p ? `${o + p} Einträge gehen verloren. Trotzdem?` : 'Wirklich verlassen?')) return; return netz(b, async () => { if (!g.tot) await W.schreib([{ pfad: `gruppen/${g.id}/geraete/${await W.uid()}`, weg: true }]); vergiss(g.id); }); }
+    if (k === 'loeschen' && sicher(b, 'Alles für alle löschen? Nochmal tippen')) return netz(b, () => loeschen(g));
+  }
+  for (const v of Object.keys(TITEL)) $(v).onclick = klick;
+  $('vBuchung').onsubmit = e => { e.preventDefault(); sichere(); };
+  $('vBuchung').oninput = e => { const k = { bBetrag: 'betrag', bNotiz: 'notiz', bTag: 'tag', bZeit: 'zeit', bKurs: 'kurs' }[e.target.id]; if (k) { D[k] = e.target.value; halte(); info(); } };
+  $('vBuchung').onchange = e => { if (e.target.id === 'bPrivat') { D.privat = e.target.checked; anders(); } if (e.target.id === 'bOrt') { D.ortTeilen = e.target.checked; halte(); } };
+  $('vGruppe').onchange = e => { const id = e.target.dataset.name, n = nameOk(e.target.value), g = aktiv(); if (!id) return; if (!n) { e.target.value = g.personen[id].name; return; } aendere(g.id, x => { x.personen[id].name = n; x.personen[id].offen = 1; }); abgleich(); };
+  addEventListener('online', () => abgleich()); addEventListener('offline', () => { fehler = 'Kein Netz'; stand(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) abgleich(); });
+  setInterval(() => { if (sicht && !document.hidden) abgleich(); }, 20000);
+  abgleich();
+
+  return {
+    zeichne, titel: v => TITEL[v] || '',
+    einladung: t => { wartend = R.codeAus(t); if (!wartend) return false; if (ids().includes(wartend)) { merke('gruppe', wartend); wartend = ''; } else if (ids().length) { geh('vGruppe'); neuDabei = true; $('vGruppe').innerHTML = anfang(true); return true; } geh('vKasse'); return true; },
+    /* Für die Karte: privat ganz, sonst nur der eigene Anteil */
+    ausgaben: () => ids().flatMap(id => { const g = lade(id); return liste(g).filter(e => !e.weg && e.typ === 'ausgabe' && e.fuer.includes(g.ich)).map(e => ({ id: e.id, tag: e.tag, zeit: e.zeit, betrag: Math.round(e.betrag / e.fuer.length) / 100, waehrung: e.waehrung, kurs: e.kurs, art: e.kat, notiz: e.notiz, lat: e.lat, lon: e.lon, korrigiert: false, genau: null, euro: R.anteile(e).get(g.ich) / 100, teil: e.privat ? '' : `Dein Anteil von ${original(e)}, gezahlt von ${nameIn(g)(e.zahler)}` })); }),
+    uebernommen,
+  };
+}
