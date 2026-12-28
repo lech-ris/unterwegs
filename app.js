@@ -1,3 +1,4 @@
+import * as M from './marken.js';
 import { meter, peilung, hatOrt, nahe, uhr, netz, ort, routen } from './route.js';
 
 const $ = i => document.getElementById(i), K = 'unterwegs:';
@@ -35,12 +36,12 @@ function zeige(v) {
   for (const e of document.querySelectorAll('main')) e.classList.toggle('hide', e.id !== v);
   for (const b of $('fuss').children) b.classList.toggle('an', b.dataset.v === v);
   $('zurueck').classList.toggle('hide', v === 'vStart');
-  $('titel').textContent = v === 'vRoute' ? ziel.name : v === 'vSuche' ? (suchFuer === 'start' ? 'Start wählen' : suchFuer === 'hotel' ? 'Halt beim Hotel' : 'Wohin?') : stadt.name;
+  $('titel').textContent = v === 'vRoute' ? ziel.name : v === 'vMarke' ? 'Mein Ort' : v === 'vOrte' ? 'Meine Orte' : v === 'vSuche' ? (suchFuer === 'start' ? 'Start wählen' : suchFuer === 'hotel' ? 'Halt beim Hotel' : 'Wohin?') : stadt.name;
   scrollTo(0, 0);
-  if (v === 'vStart') zeichneStart(); if (v === 'vKarte') zeichneKarte(); if (v === 'vPlan') zeichnePlan(); if (v === 'vMehr') zeichneMehr();
+  if (v === 'vStart') zeichneStart(); if (v === 'vKarte') zeichneKarte(); if (v !== 'vKarte') setzen = punkt = null; if (v === 'vOrte') zeichneOrte(); if (v === 'vMarke') zeichneMarke(); if (v === 'vPlan') zeichnePlan(); if (v === 'vMehr') zeichneMehr();
 }
 const geh = (v, neu = true) => { if (neu && v !== ansicht) history.pushState({ v }, ''); zeige(v); };
-addEventListener('popstate', e => zeige(e.state?.v === 'vRoute' && !ziel ? 'vStart' : e.state?.v || 'vStart'));
+addEventListener('popstate', e => zeige(e.state?.v === 'vMarke' && !marke() ? 'vOrte' : e.state?.v === 'vRoute' && !ziel ? 'vStart' : e.state?.v || 'vStart'));
 $('zurueck').onclick = () => history.state?.v ? history.back() : zeige('vStart');
 $('fuss').onclick = e => { const v = e.target.dataset.v; if (v) geh(v); };
 
@@ -149,25 +150,26 @@ const glatt = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCas
 function sucheAuf(f) { suchFuer = f; $('q').value = ''; geh('vSuche'); zeichneTreffer(); $('q').focus(); }
 function zeichneTreffer() {
   const q = glatt($('q').value);
-  const alle = [...stadt.ziele.map(z => ({ k: 'ziel:' + z.id, n: z.name, i: z.info, a: z.alias })), ...Object.entries(stadt.halte).map(([k, h]) => ({ k, n: h.name, i: (h.art === 'boot' ? 'Bootsanleger ' : 'Bahnstation ') + h.code, a: h.code + ' ' + (h.thai || '') }))];
+  const alle = [...marken.filter(inStadt).map(o => ({ k: 'marke:' + o.id, n: o.name, i: M.ARTEN[o.art].name + ', ' + o.liste, a: o.notiz })), ...stadt.ziele.map(z => ({ k: 'ziel:' + z.id, n: z.name, i: z.info, a: z.alias })), ...Object.entries(stadt.halte).map(([k, h]) => ({ k, n: h.name, i: (h.art === 'boot' ? 'Bootsanleger ' : 'Bahnstation ') + h.code, a: h.code + ' ' + (h.thai || '') }))];
   const wert = x => { const n = glatt(x.n); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : glatt(x.a + x.i).includes(q) ? 2 : 9; };
   const zuletzt = lies(sk('zuletzt'), []);
   const l = q ? alle.map(x => ({ ...x, w: wert(x) })).filter(x => x.w < 9).sort((a, b) => a.w - b.w).slice(0, 12) : [...new Set([...zuletzt, ...stadt.ziele.map(z => 'ziel:' + z.id)])].map(k => alle.find(x => x.k === k)).filter(Boolean);
   const vor = suchFuer === 'start' ? '<button class="liste" data-k="hier"><b>Mein Standort</b></button>' : '';
-  $('treffer').innerHTML = '<div style="height:8px"></div>' + vor + (l.map(x => `<button class="liste" data-k="${esc(x.k)}"><span><b>${esc(x.n)}</b><span class="mut">${esc(x.i)}</span></span></button>`).join('') || '<p class="mut">Kein Treffer. Hotels und Adressen kennt die App nicht. Suche die nächste Station oder ein bekanntes Ziel.</p>');
+  $('treffer').innerHTML = '<div style="height:8px"></div>' + vor + (l.map(x => `<button class="liste" data-k="${esc(x.k)}"><span><b>${esc(x.n)}</b><span class="mut">${esc(x.i)}</span></span></button>`).join('') || '<p class="mut">Kein Treffer. Hotels und Adressen kennt die App nicht. Suche die nächste Station, oder merke dir den Ort auf der Karte.</p>');
 }
 $('q').oninput = zeichneTreffer;
 $('q').onkeydown = e => { if (e.key === 'Enter' && $('q').value.trim()) $('treffer').querySelector('[data-k]')?.click(); };
 $('treffer').onclick = e => {
   const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
-  if (suchFuer === 'hotel') { merke(sk('hotel'), { halt: k }); toast('Hotel gespeichert'); history.replaceState({ v: 'vStart' }, ''); return zeige('vStart'); }
-  if (suchFuer === 'start') { start = k === 'hier' ? null : ort(stadt, k); schritt = 0; history.replaceState({ v: 'vRoute' }, ''); rechne(); return zeige('vRoute'); }
+  if (suchFuer === 'hotel') { const o = k.startsWith('marke:') && ortVon(k); merke(sk('hotel'), o ? { name: 'Hotel', lat: o.lat, lon: o.lon } : { halt: k }); toast('Hotel gespeichert'); history.replaceState({ v: 'vStart' }, ''); return zeige('vStart'); }
+  if (suchFuer === 'start') { start = k === 'hier' ? null : ortVon(k); schritt = 0; history.replaceState({ v: 'vRoute' }, ''); rechne(); return zeige('vRoute'); }
   los(k);
 };
 
 /* Route */
+const ortVon = k => { const o = typeof k === 'string' && k.startsWith('marke:') && marken.find(o => 'marke:' + o.id === k); return o ? { name: o.name, lat: o.lat, lon: o.lon } : ort(stadt, k); };
 function los(k) {
-  const o = k?.halt ? { ...ort(stadt, k.halt), name: 'Hotel' } : ort(stadt, k); if (!o) return;
+  const o = k?.halt ? { ...ort(stadt, k.halt), name: 'Hotel' } : k?.punkt ? { name: 'Punkt auf der Karte', ...k.punkt } : ortVon(k); if (!o) return;
   ziel = o; schritt = 0; wahl = 0; wann = null; start = null; letzteRechnung = null; $('varianten').classList.add('hide');
   if (o.key && !k.halt) {
     const z = lies(sk('oft'), {}); z[o.key] = (z[o.key] || 0) + 1; merke(sk('oft'), z);
@@ -249,7 +251,7 @@ function zeichneKarte() {
   if (!sicht) { const [x, y] = pos && !weitWeg() ? xy(pos) : [0, 0]; sicht = { x, y, mpp: pos && !weitWeg() ? 8 : 22 }; }
   sicht.w = b.width; sicht.h = b.height; s.setAttribute('viewBox', `0 0 ${b.width} ${b.height}`);
   $('kQuelle').innerHTML = `Lagedaten: <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">${esc(stadt.geodaten.text)}</a>, ${esc(stadt.geodaten.lizenz)}.`;
-  sehenKnopf(); male(); ladeGrund();
+  ebenen(); if (setzen) $('kHalt').innerHTML = '<div class="karte"><b>Tippe auf die richtige Stelle</b><div class="zeile"><button data-abbruch>Abbrechen</button></div></div>'; male(); ladeGrund();
 }
 /* Straßen und Wasser liegen fest in Metern und werden nur verschoben, das hält die Karte flüssig */
 let grund = null, kanal = [];
@@ -265,8 +267,9 @@ async function ladeGrund() {
   kanal = (grund.kanaele || []).map(k => [3, ...k]).sort((a, b) => (b[4] || 0) - (a[4] || 0));
   male();
 }
-$('kSehen').onclick = () => { merke('sehen', !lies('sehen', true)); sehenKnopf(); male(); };
-const sehenKnopf = () => { const an = lies('sehen', true); $('kSehen').setAttribute('aria-pressed', an); $('kSehen').classList.toggle('an', an); };
+const EBENEN = { kSehen: 'sehen', kMeine: 'meine' };
+const ebenen = () => { for (const [i, k] of Object.entries(EBENEN)) { const an = lies(k, true); $(i).setAttribute('aria-pressed', an); $(i).classList.toggle('an', an); } };
+for (const [i, k] of Object.entries(EBENEN)) $(i).onclick = () => { merke(k, !lies(k, true)); ebenen(); male(); };
 function male() {
   const P = p => { const [x, y] = xy(p); return [(x - sicht.x) / sicht.mpp + sicht.w / 2, (y - sicht.y) / sicht.mpp + sicht.h / 2]; };
   const F = l => l.map(q => q.map(v => v.toFixed(1)).join(',')).join(' '), drin = ([x, y]) => x > -40 && y > -20 && x < sicht.w + 40 && y < sicht.h + 20;
@@ -290,6 +293,13 @@ function male() {
     else o += `<path transform="translate(${x} ${y}) scale(${m > 45 ? .5 : m > 25 ? .7 : m > 13 ? .85 : 1})" d="M0 -9l2.6 5.7 6.2.7-4.6 4.2 1.3 6.1-5.5-3.1-5.5 3.1 1.3-6.1-4.6-4.2 6.2-.7z" fill="#ff4f00" style="stroke:var(--kbg)" stroke-width="1.5"/>`;
     if (z.art === 'flughafen') { belegt.push([x - 15, y - 15, x + 15, y + 15]); wort(x + 6, y, z.name, 'ort'); } else if (sicht.mpp < 18) wort(x, y, z.name, 'ort');
   }
+  const meine = lies('meine', true) ? marken.filter(o => hatOrt(o)).map(o => ({ o, p: P(o) })).filter(x => drin(x.p)) : [];
+  for (const { o: k, p: [x, y] } of meine) {
+    const a = M.ARTEN[k.art];
+    if (m > 25) { o += `<circle cx="${x}" cy="${y}" r="4.5" fill="${a.farbe}" stroke="#fff" stroke-width="1.5"/>`; continue; }
+    o += `<path d="M${x} ${y}l-6-8a12 12 0 1 1 12 0z" fill="${a.farbe}" stroke="#fff" stroke-width="1.5"/><circle cx="${x}" cy="${y - 18}" r="9" fill="#fff"/><text class="bild" x="${x}" y="${y - 14}" text-anchor="middle">${a.bild}</text>`;
+    belegt.push([x - 13, y - 31, x + 13, y + 2]); if (m < 14) wort(x + 5, y - 17, k.name, 'ort');
+  }
   if (m < 32) for (const { id, h, p: [x, y] } of reihen) if (bahnFarben(id).length > 1) wort(x, y, h.name);
   if (m < 14) for (const { id, h, p: [x, y] } of reihen) if (bahnFarben(id).length < 2) wort(x, y, h.name);
   // Kanal- und Straßennamen zuletzt: Halte und Ziele haben Vorrang, jeder Name höchstens alle 260 px
@@ -306,6 +316,7 @@ function male() {
     }
   }
   o += text.join('');
+  if (punkt) { const [x, y] = P(punkt); o += `<path d="M${x - 14} ${y}h28M${x} ${y - 14}v28" style="stroke:var(--acc)" stroke-width="3"/>`; }
   if (pos) { const [x, y] = P(pos); o += `<circle cx="${x}" cy="${y}" r="${Math.min(400, Math.max(12, pos.acc / sicht.mpp))}" fill="#3b82f633"/><circle cx="${x}" cy="${y}" r="8" fill="#3b82f6" stroke="#fff" stroke-width="3"/>`; }
   $('kOben').innerHTML = o;
 }
@@ -326,14 +337,24 @@ $('karte').onpointermove = e => {
 };
 $('karte').onpointerup = $('karte').onpointercancel = e => {
   finger.delete(e.pointerId);
-  if (e.type === 'pointerup' && gezogen <= 6) { // nächster Halt im Umkreis von 28 px
-    let best = null; for (const [id, h] of [...Object.entries(stadt.halte), ...stadt.ziele.filter(z => z.art === 'flughafen' || lies('sehen', true)).map(z => ['ziel:' + z.id, z])]) if (hatOrt(h)) { const [x, y] = xy(h), d = Math.hypot((x - sicht.x) / sicht.mpp + sicht.w / 2 - e.offsetX, (y - sicht.y) / sicht.mpp + sicht.h / 2 - e.offsetY); if (d < 28 && (!best || d < best.d)) best = { id, d }; }
-    if (best) haltKarte(best.id);
+  if (e.type === 'pointerup' && gezogen <= 6) { // nächster Halt oder Ort im Umkreis von 28 px, sonst der angetippte Punkt
+    const c = Math.cos(stadt.mitte[0] * Math.PI / 180), hier = { lat: +(stadt.mitte[0] - (sicht.y + (e.offsetY - sicht.h / 2) * sicht.mpp) / 111320).toFixed(6), lon: +(stadt.mitte[1] + (sicht.x + (e.offsetX - sicht.w / 2) * sicht.mpp) / 111320 / c).toFixed(6) };
+    if (setzen) return setzePunkt(hier);
+    let best = null; for (const [id, h] of [...Object.entries(stadt.halte), ...stadt.ziele.filter(z => z.art === 'flughafen' || lies('sehen', true)).map(z => ['ziel:' + z.id, z]), ...(lies('meine', true) ? marken.map(o => ['marke:' + o.id, o]) : [])]) if (hatOrt(h)) { const [x, y] = xy(h), d = Math.hypot((x - sicht.x) / sicht.mpp + sicht.w / 2 - e.offsetX, (y - sicht.y) / sicht.mpp + sicht.h / 2 - (id.startsWith('marke:') && sicht.mpp <= 25 ? 16 : 0) - e.offsetY); if (d < (id.startsWith('marke:') ? 20 : 28) && (!best || d < best.d)) best = { id, d }; }
+    punkt = best ? null : hier; male(); if (best) haltKarte(best.id); else punktKarte();
   }
 };
 $('karte').onwheel = e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.offsetX, e.offsetY); };
 $('kKnopf').onclick = e => { const z = e.target.dataset.z; if (z == null) return; if (+z) return zoom(+z); if (!pos || weitWeg()) return toast('Kein Standort in ' + stadt.name); [sicht.x, sicht.y] = xy(pos); sicht.mpp = 6; male(); };
+function punktKarte() {
+  $('kHalt').innerHTML = '<div class="karte"><b>Punkt auf der Karte</b><div class="zeile"><button data-neu>Ort merken</button><button data-punkt>Hierhin</button></div></div>';
+}
 function haltKarte(id, hin) {
+  if (id.startsWith('marke:')) {
+    const o = marken.find(o => 'marke:' + o.id === id); if (!o) return;
+    if (hin) { [sicht.x, sicht.y] = xy(o); sicht.mpp = 5; male(); }
+    $('kHalt').innerHTML = `<div class="karte"><div class="neben"><div><b>${esc(o.name)}</b><div class="mut">${M.ARTEN[o.art].bild} ${M.ARTEN[o.art].name}, ${esc(o.liste)}</div></div>${o.bild ? `<img class="mini" src="${o.bild}" alt="">` : ''}</div>${o.notiz ? `<p class="notiz">${esc(o.notiz)}</p>` : ''}<div class="zeile"><button data-offen="${o.id}">Öffnen</button>${inStadt(o) ? `<button data-hin="${id}">Hierhin</button>` : ''}</div></div>`; return;
+  }
   if (id.startsWith('ziel:')) {
     const z = stadt.ziele.find(z => 'ziel:' + z.id === id);
     $('kHalt').innerHTML = `<div class="karte"><b>${esc(z.name)}</b><div class="mut">${esc(z.info)}</div><div class="zeile"><button data-hin="${id}">Hierhin</button></div></div>`; return;
@@ -344,7 +365,162 @@ function haltKarte(id, hin) {
   const Z = stadt.ziele.filter(z => z.zugang.some(a => a[0] === id));
   $('kHalt').innerHTML = `<div class="karte"><b>${esc(h.name)}</b> <span class="mut">${esc(h.code)} ${esc(h.thai || '')}</span><div>${L.map(l => `<i class="punkt" style="background:${l.farbe}"></i>${esc(l.name)}`).join('<br>')}</div>${Z.length ? `<p class="mut">In der Nähe: ${Z.map(z => esc(z.name)).join(', ')}</p>` : ''}<div class="zeile"><button data-hin="${id}">Hierhin</button></div></div>`;
 }
-$('kHalt').onclick = e => { const b = e.target.closest('[data-hin]'); if (b) los(b.dataset.hin); };
+$('kHalt').onclick = e => {
+  const d = e.target.closest('button')?.dataset; if (!d) return;
+  if (d.hin) los(d.hin);
+  if (d.offen) oeffne(d.offen);
+  if ('neu' in d) neueMarke(punkt);
+  if ('punkt' in d) los({ punkt });
+  if ('abbruch' in d) history.back();
+};
+
+/* Meine Orte: jede Eingabe wird sofort gespeichert, damit nichts verloren geht, wenn das Handy für die Kamera die App beendet */
+let marken = [], offenId = null, setzen = null, punkt = null, filter = { liste: '', art: '', q: '' }, vorschau = null;
+const marke = () => marken.find(o => o.id === offenId);
+const inStadt = o => hatOrt(o) && meter(o, { lat: stadt.mitte[0], lon: stadt.mitte[1] }) < 60000;
+const listen = () => [...new Set(marken.map(o => o.liste))].sort((a, b) => a.localeCompare(b, 'de'));
+const fehler = e => toast(e?.name === 'QuotaExceededError' ? 'Speicher voll. Bitte sichern und Fotos löschen.' : 'Speichern nicht möglich');
+async function sichereMarke(o) { o.geaendert = Date.now(); try { await M.sichere(o); } catch (e) { fehler(e); } }
+function oeffne(id) { offenId = id; geh('vMarke'); scrollTo(0, 0); }
+async function neueMarke(p) {
+  const o = M.pruefe({ name: 'Ort vom ' + new Date().toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }), liste: p && !inStadt(p) ? 'Ohne Liste' : stadt.name, lat: p?.lat, lon: p?.lon });
+  marken.push(o); await sichereMarke(o); navigator.storage?.persist?.().catch(() => {});
+  oeffne(o.id); $('mName').select();
+}
+async function setzePunkt(p) { const o = marken.find(o => o.id === setzen); setzen = null; if (o) { Object.assign(o, p); await sichereMarke(o); toast('Position gesetzt'); } history.back(); }
+const sicher = (b, t) => { if (b.dataset.sicher) return true; b.dataset.sicher = 1; b.textContent = t; b.classList.add('warn'); return false; }; // zweiter Tipp bestätigt
+
+function zeichneOrte() {
+  const L = listen(), stand = lies('sicherung', 0), offenN = marken.filter(o => o.geaendert > stand).length;
+  if (filter.liste && !L.includes(filter.liste)) filter.liste = '';
+  $('vOrte').innerHTML = `<div class="zeile"><button data-o="hier" class="haupt">Hier merken</button><button data-o="karte">Auf der Karte wählen</button></div>
+  ${marken.length ? `<div class="zeile"><select id="oListe" aria-label="Liste"><option value="">Alle Listen (${marken.length})</option>${L.map(l => `<option value="${esc(l)}" ${l === filter.liste ? 'selected' : ''}>${esc(l)} (${marken.filter(o => o.liste === l).length})</option>`).join('')}</select><input id="oSuche" type="search" placeholder="Suchen" aria-label="Orte durchsuchen" value="${esc(filter.q)}"></div>
+  <div class="chips">${Object.entries(M.ARTEN).filter(([k]) => marken.some(o => o.art === k)).map(([k, a]) => `<button data-art="${k}" aria-pressed="${filter.art === k}">${a.bild} ${a.name}</button>`).join('')}</div>` : '<div class="karte"><b>Noch keine Orte</b><p class="mut">Merke dir Restaurants, Shops und alles andere mit Notiz und Fotos. Oder hol unten deine markierten Orte aus Google.</p></div>'}
+  <div id="oTreffer"></div>
+  ${filter.liste ? `<details><summary>Liste „${esc(filter.liste)}“ bearbeiten</summary><label for="oName">Neuer Name</label><input id="oName" value="${esc(filter.liste)}" maxlength="80"><div class="zeile"><button data-o="umbenennen">Umbenennen</button><button data-o="listeweg">Liste löschen</button></div></details>` : ''}
+  ${marken.length ? `<h2>Sichern und weitergeben</h2>${offenN ? `<p class="warn">${stand ? offenN + (offenN === 1 ? ' Ort ist' : ' Orte sind') + ' neu oder geändert seit der letzten Sicherung.' : 'Noch nie gesichert.'} Löschst du die Browserdaten, sind die Orte weg.</p>` : `<p class="mut">Zuletzt gesichert: ${new Date(stand).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</p>`}
+  <div class="zeile"><button data-o="sichern">Alles sichern</button><button data-o="schicken">${filter.liste ? 'Liste' : 'Alle'} verschicken</button></div><p class="mut">Die Datei enthält Lage, Notizen und Fotos. Schick sie nur Leuten, die das sehen dürfen.</p>` : ''}
+  <h2>Einlesen</h2><label class="datei">Datei wählen<input type="file" id="oDatei"></label><div id="oVorschau"></div>
+  <details><summary>Orte aus Google holen</summary><ol class="mut" style="padding-left:20px"><li><a href="https://takeout.google.com/" target="_blank" rel="noopener">Google Takeout</a> öffnen und „Auswahl aufheben“ tippen.</li><li>„Maps (meine Orte)“ ankreuzen. Für eigene Google-Listen zusätzlich „Gespeichert“.</li><li>Export erstellen und die ZIP-Datei herunterladen.</li><li>Hier „Datei wählen“ und die ZIP-Datei nehmen. Entpacken ist nicht nötig.</li></ol><p class="mut">Es ist eine einmalige Kopie, kein Abgleich. Die Datei bleibt auf deinem Handy. Orte aus eigenen Google-Listen haben meist keine Koordinaten und müssen von Hand gesetzt werden.</p></details>`;
+  zeichneVorschau(); zeichneOrtListe();
+  if ($('oListe')) $('oListe').onchange = e => { filter.liste = e.target.value; zeichneOrte(); };
+  if ($('oSuche')) $('oSuche').oninput = e => { filter.q = e.target.value; zeichneOrtListe(); };
+  $('oDatei').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; e.target.value = '';
+    $('oVorschau').innerHTML = '<p class="mut">Wird gelesen …</p>';
+    try { const r = await M.liesDatei(f, p => inStadt(p) ? stadt.name : ''); vorschau = { ...r, neu: M.zuUebernehmen(r.orte, marken, r.eigene) }; } catch { vorschau = { orte: [], neu: [] }; }
+    zeichneVorschau();
+  };
+}
+let mehr = 30;
+function zeichneOrtListe() {
+  const q = glatt(filter.q), l = marken.filter(o => (!filter.liste || o.liste === filter.liste) && (!filter.art || o.art === filter.art) && (!q || glatt(o.name + o.notiz).includes(q)));
+  const weit = o => pos && hatOrt(o) ? meter(pos, o) : null;
+  l.sort((a, b) => pos ? (weit(a) ?? 1e9) - (weit(b) ?? 1e9) : b.am - a.am);
+  $('oTreffer').innerHTML = l.slice(0, mehr).map(o => `<button class="liste" data-offen="${o.id}">${o.bild ? `<img class="mini" src="${o.bild}" alt="">` : `<span class="mini" style="background:${M.ARTEN[o.art].farbe}22">${M.ARTEN[o.art].bild}</span>`}<span style="flex:1"><b>${esc(o.name)}</b><span class="mut">${esc(o.notiz.split('\n')[0].slice(0, 70) || M.ARTEN[o.art].name)}</span></span><span class="mut r">${hatOrt(o) ? pos ? m(weit(o)) : '' : 'ohne Lage'}</span></button>`).join('') + (l.length > mehr ? `<button data-o="mehr" style="width:100%">Weitere ${l.length - mehr} zeigen</button>` : '') || (marken.length ? '<p class="mut">Kein Treffer.</p>' : '');
+}
+function zeichneVorschau() {
+  const v = vorschau; if (!v) return $('oVorschau').innerHTML = '';
+  const je = {}; for (const o of v.neu) (je[o.liste] ||= []).push(o);
+  const ohne = v.neu.filter(o => !hatOrt(o)).length;
+  $('oVorschau').innerHTML = `<div class="karte">${v.neu.length ? `<b>${v.neu.length} neue Orte gefunden</b><p class="mut">Welche Listen willst du übernehmen?${ohne ? ` ${ohne} haben keine Koordinaten.` : ''}</p>${Object.entries(je).sort((a, b) => b[1].length - a[1].length).map(([l, x]) => `<label class="wahl"><input type="checkbox" value="${esc(l)}" checked> ${esc(l)} (${x.length})</label>`).join('')}<div class="zeile"><button data-o="verwerfen">Abbrechen</button><button data-o="uebernehmen" class="haupt">Übernehmen</button></div>` : `<b>${v.orte.length ? 'Alles schon da' : 'Keine Orte gefunden'}</b><p class="mut">${v.orte.length ? 'Die Orte aus dieser Datei hast du bereits.' : 'Erwartet wird eine Sicherung aus dieser App oder der Export von Google Takeout.'}</p>`}</div>`;
+}
+const herunter = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+$('vOrte').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.offen) return oeffne(b.dataset.offen);
+  if (b.dataset.art) { filter.art = filter.art === b.dataset.art ? '' : b.dataset.art; for (const c of b.parentElement.children) c.setAttribute('aria-pressed', c.dataset.art === filter.art); return zeichneOrtListe(); }
+  const was = b.dataset.o, tag = new Date().toISOString().slice(0, 10);
+  if (was === 'hier') { if (!pos) return toast('Noch kein Standort'); if (pos.acc > 100) toast(`Standort nur auf ${m(pos.acc)} genau, bitte prüfen`); neueMarke({ lat: +pos.lat.toFixed(6), lon: +pos.lon.toFixed(6) }); }
+  if (was === 'karte') { geh('vKarte'); $('kHalt').innerHTML = '<div class="karte"><b>Tippe auf eine Stelle der Karte</b><div class="mut">Dann „Ort merken“.</div></div>'; }
+  if (was === 'mehr') { mehr += 200; zeichneOrtListe(); }
+  if (was === 'verwerfen') { vorschau = null; zeichneVorschau(); }
+  if (was === 'uebernehmen') {
+    const an = new Set([...$('oVorschau').querySelectorAll('input:checked')].map(x => x.value)), l = vorschau.neu.filter(o => an.has(o.liste)); if (!l.length) return toast('Keine Liste gewählt');
+    const f = new Set(l.flatMap(o => o.fotos));
+    try { await M.sichereMitFotos(l, vorschau.fotos.filter(x => f.has(x.id))); marken = await M.alle(); vorschau = null; navigator.storage?.persist?.().catch(() => {}); zeichneOrte(); scrollTo(0, 0); toast(l.length + ' Orte übernommen'); } catch (e) { fehler(e); }
+  }
+  if (was === 'umbenennen') { const n = $('oName').value.trim(); if (!n || n === filter.liste) return; const l = marken.filter(o => o.liste === filter.liste); for (const o of l) { o.liste = n; o.geaendert = Date.now(); } try { await M.sichere(...l); filter.liste = n; zeichneOrte(); } catch (e) { fehler(e); } }
+  if (was === 'listeweg') { const l = marken.filter(o => o.liste === filter.liste); if (!sicher(b, `Wirklich ${l.length} Orte löschen?`)) return; try { await M.entferne(l); marken = marken.filter(o => !l.includes(o)); filter.liste = ''; zeichneOrte(); } catch (e) { fehler(e); } }
+  if (was === 'sichern') { b.disabled = true; try { const t = Date.now(); herunter(await M.sicherung(marken), `unterwegs-orte-${tag}.json`); merke('sicherung', t); zeichneOrte(); toast('Sicherung liegt in den Downloads'); } catch { toast('Sicherung nicht möglich'); b.disabled = false; } }
+  if (was === 'schicken') {
+    b.disabled = true;
+    try {
+      // Browser geben .json nicht zum Teilen frei, .txt schon. Der Inhalt ist derselbe.
+      const l = marken.filter(o => !filter.liste || o.liste === filter.liste), blob = await M.sicherung(l), name = `unterwegs-orte-${glatt(filter.liste) || 'alle'}-${tag}`, f = new File([blob], name + '.txt', { type: 'text/plain' });
+      if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f], text: `Meine Orte für „Unterwegs“. In der App unter Orte bei „Einlesen“ öffnen: ${adresse('')}` }); else { herunter(blob, name + '.json'); toast('Datei liegt in den Downloads'); }
+    } catch (e) { if (e.name !== 'AbortError') toast(e.name === 'NotAllowedError' ? 'Bitte noch einmal tippen' : 'Verschicken nicht möglich'); }
+    b.disabled = false;
+  }
+};
+
+let bilder = []; // Objekt-Adressen der gerade gezeigten Fotos
+function zeichneMarke() {
+  const o = marke(); if (!o) return;
+  const nav = o.url || (hatOrt(o) ? 'https://www.google.com/maps/search/?api=1&query=' + o.lat + ',' + o.lon : '');
+  $('vMarke').innerHTML = `<div id="mFotos" class="fotos"></div>
+  <input id="mName" aria-label="Name" value="${esc(o.name)}" maxlength="200" enterkeyhint="done" style="font-size:19px;font-weight:600">
+  <div class="chips">${Object.entries(M.ARTEN).map(([k, a]) => `<button data-art="${k}" aria-pressed="${o.art === k}">${a.bild} ${a.name}</button>`).join('')}</div>
+  <label for="mNotiz">Notiz</label><textarea id="mNotiz" rows="4" maxlength="5000" placeholder="Was war gut, was kostet es, wann ist offen?">${esc(o.notiz)}</textarea>
+  <label for="mListe">Liste, zum Beispiel Land oder Stadt</label><input id="mListe" list="mListen" value="${esc(o.liste)}" maxlength="80" autocomplete="off"><datalist id="mListen">${listen().map(l => `<option value="${esc(l)}">`).join('')}</datalist>
+  <div class="zeile">${inStadt(o) ? '<button data-m="hin" class="haupt">Hierhin</button><button data-m="karte">Auf der Karte</button>' : hatOrt(o) ? `<p class="mut">Liegt außerhalb von ${esc(stadt.name)}. Die Route zeigt dir Google Maps.</p>` : '<p class="warn">Noch ohne Lage. Setze sie unten.</p>'}</div>
+  ${nav ? `<div class="zeile"><a class="haupt zweit" href="${esc(nav)}" target="_blank" rel="noopener">In Google Maps öffnen</a></div>` : ''}
+  <details ${hatOrt(o) ? '' : 'open'}><summary>Lage ändern</summary><div class="zeile"><button data-m="setzen">Auf der Karte setzen</button><button data-m="gps">Mein Standort</button></div><label for="mPunkt">Oder Koordinaten einfügen (in Google Maps lange auf den Ort tippen und die Zahlen kopieren)</label><input id="mPunkt" autocomplete="off" placeholder="13.7466, 100.5147" value="${hatOrt(o) ? o.lat + ', ' + o.lon : ''}"></details>
+  <div class="zeile"><button data-m="weg">Ort löschen</button><button data-m="fertig">Fertig</button></div><p class="mut">Wird automatisch gespeichert, nur auf diesem Handy.</p>`;
+  zeichneFotos();
+  $('mName').onchange = e => { o.name = e.target.value.trim() || 'Ohne Namen'; sichereMarke(o); };
+  $('mNotiz').oninput = e => { o.notiz = e.target.value; clearTimeout(tN); tN = setTimeout(() => sichereMarke(o), 400); };
+  $('mListe').onchange = e => { o.liste = e.target.value.trim() || 'Ohne Liste'; sichereMarke(o); };
+  $('mListe').onfocus = e => e.target.select();
+  $('mPunkt').onchange = async e => { const p = M.punktAus(e.target.value); if (!p) return toast('Keine Koordinaten erkannt'); Object.assign(o, p); await sichereMarke(o); toast('Position gesetzt'); zeichneMarke(); };
+}
+let tN;
+async function zeichneFotos() {
+  const o = marke(), box = $('mFotos'); if (!o || !box) return;
+  const l = await Promise.all(o.fotos.map(id => M.foto(id).catch(() => null)));
+  if (marke() !== o || $('mFotos') !== box) return;
+  bilder.forEach(URL.revokeObjectURL); bilder = l.map(b => b ? URL.createObjectURL(b) : '');
+  box.innerHTML = bilder.map((u, i) => u ? `<button data-foto="${i}" aria-label="Foto ${i + 1} groß"><img src="${u}" alt=""></button>` : '').join('') + `<label class="datei">+ Foto<input type="file" id="mDatei" accept="image/*" multiple></label>`;
+  $('mDatei').onchange = e => neueFotos(o, [...e.target.files]);
+}
+/* Verkleinern spart Platz und entfernt nebenbei die Aufnahmedaten samt GPS aus dem Bild */
+async function kleiner(bild, max, q, quadrat) {
+  const f = quadrat ? Math.max(max / bild.width, max / bild.height) : Math.min(1, max / Math.max(bild.width, bild.height)), w = Math.round(bild.width * f), h = Math.round(bild.height * f), c = document.createElement('canvas');
+  c.width = quadrat ? max : w; c.height = quadrat ? max : h; c.getContext('2d').drawImage(bild, (c.width - w) / 2, (c.height - h) / 2, w, h);
+  return quadrat ? c.toDataURL('image/jpeg', q) : new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('leer')), 'image/jpeg', q));
+}
+async function neueFotos(o, dateien) {
+  if (dateien.length) toast('Fotos werden gespeichert …');
+  let schlecht = 0;
+  for (const d of dateien) {
+    let b; try { b = await createImageBitmap(d, { imageOrientation: 'from-image' }); } catch { schlecht++; continue; }
+    try {
+      const f = { id: M.neueId(), blob: await kleiner(b, 1600, .82) }, n = { ...o, fotos: [...o.fotos, f.id], bild: o.bild || await kleiner(b, 112, .75, true), geaendert: Date.now() };
+      await M.sichereMitFotos([n], [f]); o.fotos = n.fotos; o.bild = n.bild; o.geaendert = n.geaendert;
+    } catch (e) { fehler(e); break; } finally { b.close(); }
+  }
+  if (schlecht) toast(`${schlecht} ${schlecht === 1 ? 'Datei ließ' : 'Dateien ließen'} sich nicht als Foto lesen`);
+  zeichneFotos();
+}
+$('vMarke').onclick = async e => {
+  const b = e.target.closest('button'), o = marke(); if (!b || !o) return;
+  if (b.dataset.foto) { const i = +b.dataset.foto; $('gross').dataset.i = i; $('grossBild').src = bilder[i]; $('fotoWeg').textContent = 'Foto löschen'; delete $('fotoWeg').dataset.sicher; return $('gross').showModal(); }
+  if (b.dataset.art) { o.art = b.dataset.art; for (const c of b.parentElement.children) c.setAttribute('aria-pressed', c === b); return sichereMarke(o); }
+  const was = b.dataset.m;
+  if (was === 'hin') los('marke:' + o.id);
+  if (was === 'karte') { merke('meine', true); geh('vKarte'); haltKarte('marke:' + o.id, true); }
+  if (was === 'setzen') { geh('vKarte'); setzen = o.id; zeichneKarte(); }
+  if (was === 'gps') { if (!pos) return toast('Noch kein Standort'); o.lat = +pos.lat.toFixed(6); o.lon = +pos.lon.toFixed(6); await sichereMarke(o); toast('Position gesetzt'); zeichneMarke(); }
+  if (was === 'fertig') history.back();
+  if (was === 'weg' && sicher(b, 'Wirklich löschen?')) { clearTimeout(tN); try { await M.entferne([o]); marken = marken.filter(x => x !== o); $('kHalt').innerHTML = ''; history.back(); } catch (e) { fehler(e); } }
+};
+$('grossZu').onclick = () => $('gross').close();
+$('fotoWeg').onclick = async e => {
+  const o = marke(), i = +$('gross').dataset.i; if (!o || !sicher(e.target, 'Wirklich löschen?')) return;
+  const id = o.fotos[i], n = { ...o, fotos: o.fotos.filter(x => x !== id), geaendert: Date.now() };
+  if (!i) { const b = n.fotos[0] && await M.foto(n.fotos[0]), x = b && await createImageBitmap(b); n.bild = x ? await kleiner(x, 112, .75, true) : ''; }
+  try { await M.ohneFoto(n, id); Object.assign(o, n); $('gross').close(); zeichneFotos(); } catch (e) { fehler(e); }
+};
 
 /* Fahrpläne */
 const STATUS = { primary: 'Mit Betreiber oder Behörde abgeglichen', indirect: 'Nur indirekt geprüft', mixed: 'Teilweise bestätigt', window: 'Nur Betriebsfenster bestätigt', unverified: 'Erste und letzte Fahrt nicht bestätigt' };
@@ -395,6 +571,7 @@ async function lade() {
   staedte = await (await fetch('staedte/liste.json')).json();
   const s = staedte.find(x => x.id === (p.get('stadt') || lies('stadt', ''))) || staedte[0];
   stadt = await (await fetch(s.datei)).json(); N = netz(stadt);
+  try { marken = await M.alle(); } catch { /* privater Modus: App läuft ohne eigene Orte */ }
   history.replaceState(null, ''); zeige('vStart'); gpsAn(); kompass(false); holeKurs();
   const nach = p.get('nach'); if (nach) { history.replaceState(null, '', location.pathname); los(nach); }
 }

@@ -10,6 +10,7 @@ Statische Web-App ohne Server, ohne Anmeldung, ohne Build. Läuft nach dem erste
 | `route.js` | Routen, Preise, Entfernungen. Kennt keine Stadt |
 | `staedte/bangkok.json` | Alle Daten zu Bangkok samt Quellen |
 | `staedte/bangkok-karte.json` | Hauptstraßen, Wasserflächen, Kanäle und Verlauf der Kanalboote für die Karte |
+| `marken.js` | Eigene Orte: Speicher, Sicherungsdatei, Import aus Google Takeout |
 | `sw.js` | Offline-Speicher |
 
 ## Entwickeln
@@ -20,6 +21,12 @@ npm test
 ```
 
 Standort und Offline-Speicher brauchen auf dem Handy eine HTTPS-Adresse.
+
+## Eigene Orte
+
+Orte, Notizen und Fotos liegen nur auf dem Gerät (IndexedDB `unterwegs-orte`). Es gibt keinen Server und keinen Abgleich. Sicherungen und Google-Exporte enthalten private Daten und gehören nicht in dieses Repo.
+
+Fotos werden auf 1600 px verkleinert, Aufnahmedaten samt GPS fallen dabei weg. Der Import liest das ZIP von Google Takeout, GeoJSON (markierte Orte) und CSV (eigene Listen, meist ohne Koordinaten).
 
 ## Neue Stadt
 

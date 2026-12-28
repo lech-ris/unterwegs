@@ -1,7 +1,7 @@
 // Die App-Dateien liegen in IndexedDB statt im Cache-Speicher: Das Fahrtenbuch auf
 // derselben Adresse löscht bei jedem Update alle fremden Caches.
 // Neue Stadt: Datendatei hier ergänzen, sonst fehlt sie offline.
-const FILES = ['./', 'app.css', 'app.js', 'route.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'staedte/liste.json', 'staedte/bangkok.json', 'staedte/bangkok-karte.json'];
+const FILES = ['./', 'app.css', 'app.js', 'route.js', 'marken.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'staedte/liste.json', 'staedte/bangkok.json', 'staedte/bangkok-karte.json'];
 const abs = f => new URL(f, self.registration.scope).href;
 const db = () => new Promise((ok, no) => {
   const r = indexedDB.open('unterwegs-shell', 1);

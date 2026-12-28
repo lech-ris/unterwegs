@@ -44,11 +44,14 @@ document.documentElement.dataset.farbe=f==='hell'||f==='dunkel'?f:matchMedia('(p
   </details>
 </main>
 
-<main id="vKarte" class="hide"><div id="kBox"><svg id="karte" role="img" aria-label="Karte mit Straßen, Linien und Halten"><g id="kGrund"></g><g id="kOben"></g></svg><button id="kSehen">★ Sehenswürdigkeiten</button><div id="kKnopf"><button data-z="1.6" aria-label="Vergrößern">+</button><button data-z="0.625" aria-label="Verkleinern">−</button><button data-z="0" aria-label="Zu meinem Standort">◎</button></div></div><div id="kHalt"></div><p class="mut">Gestrichelt: Kanalboote. Nur Hauptstraßen, keine Navigation. <span id="kQuelle"></span></p></main>
+<main id="vKarte" class="hide"><div id="kBox"><svg id="karte" role="img" aria-label="Karte mit Straßen, Linien und Halten"><g id="kGrund"></g><g id="kOben"></g></svg><div id="kEbenen"><button id="kSehen">★ Sehenswürdigkeiten</button><button id="kMeine">Meine Orte</button></div><div id="kKnopf"><button data-z="1.6" aria-label="Vergrößern">+</button><button data-z="0.625" aria-label="Verkleinern">−</button><button data-z="0" aria-label="Zu meinem Standort">◎</button></div></div><div id="kHalt"></div><p class="mut">Gestrichelt: Kanalboote. Nur Hauptstraßen, keine Navigation. <span id="kQuelle"></span></p></main>
+<main id="vOrte" class="hide"></main>
+<main id="vMarke" class="hide"></main>
 <main id="vPlan" class="hide"></main>
 <main id="vMehr" class="hide"></main>
 
-<nav id="fuss"><button data-v="vStart">Start</button><button data-v="vKarte">Karte</button><button data-v="vPlan">Fahrpläne</button><button data-v="vMehr">Mehr</button></nav>
+<nav id="fuss"><button data-v="vStart">Start</button><button data-v="vKarte">Karte</button><button data-v="vOrte">Orte</button><button data-v="vPlan">Fahrpläne</button><button data-v="vMehr">Mehr</button></nav>
+<dialog id="gross"><img id="grossBild" alt="Foto"><div class="zeile"><button id="fotoWeg">Foto löschen</button><button id="grossZu">Schließen</button></div></dialog>
 <div id="toast" class="hide" role="status"></div>
 <script type="module" src="app.js"></script>
 </body>
