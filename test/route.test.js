@@ -55,3 +55,14 @@ test('Beide Flughäfen sind erreichbar und liegen richtig', () => {
   assert.ok(r('r_siam', 'ziel:airport')[0].linien.includes('arl'));
   for (const z of st.ziele) assert.ok(hatOrt(z), z.id);
 });
+test('Kanalboote folgen dem Wasser und berühren jeden Anleger', async () => {
+  const k = JSON.parse(fs.readFileSync(new URL('../' + st.karte, import.meta.url)));
+  for (const [linie, d] of Object.entries(k.boote)) {
+    const p = []; for (let i = 0, a = 0, b = 0; i < d.length; i += 2) p.push([(b += d[i + 1]) * 1.0804, (a += d[i]) * 1.1132]); // Meter
+    for (const id of new Set(st.fahrten.filter(f => f.linie === linie).flatMap(f => f.halte))) {
+      const h = st.halte[id], q = [h.lon * 1.0804e5, h.lat * 1.1132e5];
+      const m = Math.min(...p.slice(1).map((e, i) => { const s = p[i], v = [e[0] - s[0], e[1] - s[1]], u = Math.max(0, Math.min(1, ((q[0] - s[0]) * v[0] + (q[1] - s[1]) * v[1]) / (v[0] ** 2 + v[1] ** 2 || 1))); return Math.hypot(s[0] + u * v[0] - q[0], s[1] + u * v[1] - q[1]); }));
+      assert.ok(m < 30, `${linie} ${id}: ${Math.round(m)} m`);
+    }
+  }
+});

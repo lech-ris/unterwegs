@@ -252,13 +252,17 @@ function zeichneKarte() {
   sehenKnopf(); male(); ladeGrund();
 }
 /* Straßen und Wasser liegen fest in Metern und werden nur verschoben, das hält die Karte flüssig */
-let grund = null;
+let grund = null, kanal = [];
+const farbSpeicher = new Map(), bahnFarben = id => farbSpeicher.get(id) || farbSpeicher.set(id, farben({ id })).get(id);
 async function ladeGrund() {
   if (grund || !stadt.karte) return;
   try { grund = await (await fetch(stadt.karte)).json(); } catch { return toast('Straßen konnten nicht geladen werden'); }
   const weg = d => { let a = 0, b = 0, s = ''; for (let i = 0; i < d.length; i += 2) { a += d[i]; b += d[i + 1]; const [x, y] = xy({ lat: a / 1e5, lon: b / 1e5 }); s += (i ? 'L' : 'M') + Math.round(x) + ' ' + Math.round(y); } return s; };
   const je = ['', '', '']; for (const [art, , l] of grund.strassen) je[art] += l.map(weg).join('');
-  $('kGrund').innerHTML = `<path class="wasser" d="${grund.wasser.map(w => weg(w) + 'Z').join('')}"/>` + [2, 1, 0].map(i => `<path class="rand r${i}" d="${je[i]}"/>`).join('') + [2, 1, 0].map(i => `<path class="s${i}" d="${je[i]}"/>`).join('');
+  $('kGrund').innerHTML = `<path class="wasser" d="${grund.wasser.map(w => weg(w) + 'Z').join('')}"/><path class="kanal" d="${(grund.kanaele || []).map(k => k[1].map(weg).join('')).join('')}"/>` + [2, 1, 0].map(i => `<path class="rand r${i}" d="${je[i]}"/>`).join('') + [2, 1, 0].map(i => `<path class="s${i}" d="${je[i]}"/>`).join('')
+    + Object.entries(grund.boote || {}).map(([l, d]) => `<path class="saum" d="${weg(d)}"/><path class="boot" style="--f:${stadt.linien[l].farbe}" d="${weg(d)}"/>`).join('');
+  // Kanäle mit Bootslinie zuerst beschriften
+  kanal = (grund.kanaele || []).map(k => [3, ...k]).sort((a, b) => (b[4] || 0) - (a[4] || 0));
   male();
 }
 $('kSehen').onclick = () => { merke('sehen', !lies('sehen', true)); sehenKnopf(); male(); };
@@ -272,26 +276,33 @@ function male() {
   let o = '';
   for (const l of Object.values(stadt.linien)) if (l.art === 'bahn') o += `<polyline points="${F(l.halte.map(h => stadt.halte[h[0]]).filter(hatOrt).map(P))}" fill="none" stroke="${l.farbe}" stroke-width="4" stroke-linejoin="round"/>`;
   const text = [], belegt = [];
-  const frei = b => !belegt.some(c => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1]) && belegt.push(b);
+  const frei = (...n) => !n.some(b => belegt.some(c => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1])) && belegt.push(...n);
   const wort = (x, y, t, art = '') => { if (frei([x + 9, y - 9, x + 12 + t.length * 7, y + 9])) text.push(`<text x="${x + 10}" y="${y + 4}" class="${art}">${esc(t)}</text>`); };
   const orte = stadt.ziele.filter(hatOrt).filter(z => z.art === 'flughafen' || sehen).map(z => ({ z, p: P(z) })).filter(x => drin(x.p));
   const reihen = Object.entries(stadt.halte).filter(([, h]) => hatOrt(h)).map(([id, h]) => ({ id, h, p: P(h) })).filter(x => drin(x.p));
   for (const { p: [x, y] } of [...reihen, ...orte]) if (sicht.mpp < 14) belegt.push([x - 7, y - 7, x + 7, y + 7]);
-  for (const { h, p: [x, y] } of reihen) o += h.art === 'boot' ? `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" rx="2" style="fill:var(--anleger);stroke:var(--kbg)" stroke-width="2"/>` : `<circle cx="${x}" cy="${y}" r="${sicht.mpp > 30 ? 4 : 6}" style="fill:var(--halt);stroke:var(--kbg)" stroke-width="2"/>`;
+  // je weiter weg, desto kleiner die Zeichen: die Linien sollen immer erkennbar bleiben
+  const m = sicht.mpp, r = m > 45 ? 1.8 : m > 25 ? 2.6 : m > 13 ? 3.6 : 5.5, rand = m > 25 ? 1.4 : m > 13 ? 2 : 3;
+  for (const { h, p: [x, y] } of reihen.filter(x => x.h.art === 'boot')) o += `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" rx="1" style="fill:var(--anleger);stroke:var(--kbg)" stroke-width="${m > 13 ? 1 : 2}"/>`;
+  for (const { id, p: [x, y] } of reihen.filter(x => x.h.art !== 'boot')) { const f = bahnFarben(id), um = f.length > 1; o += `<circle cx="${x}" cy="${y}" r="${um ? r + 1 : r}" style="fill:var(--innen);stroke:${um ? 'var(--halt)' : f[0] || 'var(--halt)'}" stroke-width="${rand}"/>`; }
   for (const { z, p: [x, y] } of orte) {
     if (z.art === 'flughafen') o += `<circle cx="${x}" cy="${y}" r="14" fill="#2563eb" stroke="#fff" stroke-width="2"/><path transform="translate(${x - 9} ${y - 9}) scale(.75)" fill="#fff" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>`;
-    else o += `<path d="M${x} ${y - 9}l2.6 5.7 6.2.7-4.6 4.2 1.3 6.1-5.5-3.1-5.5 3.1 1.3-6.1-4.6-4.2 6.2-.7z" fill="#ff4f00" style="stroke:var(--kbg)" stroke-width="1.5"/>`;
+    else o += `<path transform="translate(${x} ${y}) scale(${m > 45 ? .5 : m > 25 ? .7 : m > 13 ? .85 : 1})" d="M0 -9l2.6 5.7 6.2.7-4.6 4.2 1.3 6.1-5.5-3.1-5.5 3.1 1.3-6.1-4.6-4.2 6.2-.7z" fill="#ff4f00" style="stroke:var(--kbg)" stroke-width="1.5"/>`;
     if (z.art === 'flughafen') { belegt.push([x - 15, y - 15, x + 15, y + 15]); wort(x + 6, y, z.name, 'ort'); } else if (sicht.mpp < 18) wort(x, y, z.name, 'ort');
   }
-  if (sicht.mpp < 14) for (const { h, p: [x, y] } of reihen) wort(x, y, h.name);
-  // Straßennamen zuletzt: Halte und Ziele haben Vorrang, jeder Name höchstens alle 260 px
-  if (grund) for (const [art, name, , l] of grund.strassen) {
-    if (!name || sicht.mpp > [40, 32, 13][art]) continue;
+  if (m < 32) for (const { id, h, p: [x, y] } of reihen) if (bahnFarben(id).length > 1) wort(x, y, h.name);
+  if (m < 14) for (const { id, h, p: [x, y] } of reihen) if (bahnFarben(id).length < 2) wort(x, y, h.name);
+  // Kanal- und Straßennamen zuletzt: Halte und Ziele haben Vorrang, jeder Name höchstens alle 260 px
+  if (grund) for (const [art, name, , l, befahren] of [...kanal, ...grund.strassen]) {
+    if (!name || sicht.mpp > [40, 32, 13, befahren ? 40 : 20][art]) continue;
     const da = [], kurz = name.replace(/ Road$/, ' Rd').replace(/Expressway$/, 'Expy');
     for (let i = 0; i < l.length; i += 3) {
-      const [x, y] = P({ lat: l[i] / 1e5, lon: l[i + 1] / 1e5 }), w = l[i + 2], b = kurz.length * 3.2, c = Math.abs(Math.cos(w * Math.PI / 180)), s = Math.abs(Math.sin(w * Math.PI / 180));
+      const [x, y] = P({ lat: l[i] / 1e5, lon: l[i + 1] / 1e5 }), w = l[i + 2], b = kurz.length * 3.2, c = Math.cos(w * Math.PI / 180), s = Math.sin(w * Math.PI / 180);
       if (x < 10 || y < 10 || x > sicht.w - 10 || y > sicht.h - 10 || da.some(d => Math.hypot(d[0] - x, d[1] - y) < 260)) continue;
-      if (frei([x - b * c - 5, y - b * s - 6, x + b * c + 5, y + b * s + 6])) { da.push([x, y]); text.push(`<text class="str" text-anchor="middle" transform="translate(${x} ${y}) rotate(${w})" dy="4">${esc(kurz)}</text>`); }
+      // schräge Schrift als Kette kleiner Kästen prüfen; Kanalnamen stehen neben der Linie, notfalls auf der anderen Seite
+      const n = Math.ceil(b / 6), kette = ab => Array.from({ length: 2 * n + 1 }, (_, j) => { const t = (j - n) * b / n, u = x + t * c + ab * s, v = y + t * s - ab * c; return [u - 6, v - 6, u + 6, v + 6]; });
+      const ab = (art !== 3 || name === 'Chao Phraya' ? [0] : [14, -14]).find(ab => frei(...kette(ab)));
+      if (ab != null) { da.push([x, y]); text.push(`<text class="str${art === 3 ? ' was' : ''}" text-anchor="middle" transform="translate(${x} ${y}) rotate(${w})" dy="${4 - ab}">${esc(kurz)}</text>`); }
     }
   }
   o += text.join('');

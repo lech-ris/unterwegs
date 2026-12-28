@@ -9,7 +9,7 @@ Statische Web-App ohne Server, ohne Anmeldung, ohne Build. Läuft nach dem erste
 | `index.html`, `app.css`, `app.js` | Oberfläche |
 | `route.js` | Routen, Preise, Entfernungen. Kennt keine Stadt |
 | `staedte/bangkok.json` | Alle Daten zu Bangkok samt Quellen |
-| `staedte/bangkok-karte.json` | Hauptstraßen, Namen und Wasserflächen für die Karte |
+| `staedte/bangkok-karte.json` | Hauptstraßen, Wasserflächen, Kanäle und Verlauf der Kanalboote für die Karte |
 | `sw.js` | Offline-Speicher |
 
 ## Entwickeln
