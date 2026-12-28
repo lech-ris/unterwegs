@@ -14,6 +14,7 @@ Statische Web-App ohne Server, ohne Anmeldung, ohne Build. Läuft nach dem erste
 | `hilfe.js`, `sprache.js` | Hilfe: Notruf, Regeln, Zeigebilder, Sätze, Zahlen, Anleitung. Kennt kein Land |
 | `laender/thailand.json` | Alle Landesinhalte samt Quellen und Stand |
 | `bilder.json` | Zeigebilder (Noto Emoji) |
+| `kasse.js` | Ausgaben aus der Reisekasse für die Karte, nur lesend |
 | `sw.js` | Offline-Speicher |
 
 ## Entwickeln
@@ -30,6 +31,10 @@ Standort und Offline-Speicher brauchen auf dem Handy eine HTTPS-Adresse.
 Orte, Notizen und Fotos liegen nur auf dem Gerät (IndexedDB `unterwegs-orte`). Es gibt keinen Server und keinen Abgleich. Sicherungen und Google-Exporte enthalten private Daten und gehören nicht in dieses Repo.
 
 Fotos werden auf 1600 px verkleinert, Aufnahmedaten samt GPS fallen dabei weg. Der Import liest das ZIP von Google Takeout, GeoJSON (markierte Orte) und CSV (eigene Listen, meist ohne Koordinaten).
+
+## Ausgaben auf der Karte
+
+Die Karte liest `reisekasse:items` aus dem localStorage der Reisekasse. Das geht nur unter derselben Adresse und im selben Browser. Geschrieben wird dort nichts: Korrigierte Orte liegen getrennt unter `unterwegs:geldorte`. Ohne Ausgaben ist die Ebene unsichtbar. Echte Ausgaben gehören nicht in dieses Repo.
 
 ## Neue Stadt
 

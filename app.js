@@ -1,4 +1,5 @@
 import * as M from './marken.js';
+import * as G from './kasse.js';
 import { meter, peilung, hatOrt, nahe, uhr, netz, ort, routen } from './route.js';
 import { hilfe } from './hilfe.js';
 
@@ -251,7 +252,7 @@ let sicht = null;
 const xy = p => { const c = Math.cos(stadt.mitte[0] * Math.PI / 180); return [(p.lon - stadt.mitte[1]) * 111320 * c, (stadt.mitte[0] - p.lat) * 111320]; };
 function zeichneKarte() {
   const s = $('karte'), b = $('kBox').getBoundingClientRect();
-  if (!sicht) { const [x, y] = pos && !weitWeg() ? xy(pos) : [0, 0]; sicht = { x, y, mpp: pos && !weitWeg() ? 8 : 22 }; }
+  ladeKasse(); if (!sicht) { const [x, y] = pos && !weitWeg() ? xy(pos) : [0, 0]; sicht = { x, y, mpp: pos && !weitWeg() ? 8 : 22 }; }
   sicht.w = b.width; sicht.h = b.height; s.setAttribute('viewBox', `0 0 ${b.width} ${b.height}`);
   $('kQuelle').innerHTML = `Lagedaten: <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">${esc(stadt.geodaten.text)}</a>, ${esc(stadt.geodaten.lizenz)}.`;
   ebenen(); if (setzen) hinweis('<b>Tippe auf die richtige Stelle</b><div class="zeile"><button data-abbruch>Abbrechen</button></div>'); else if (karteOffen?.startsWith('marke:')) haltKarte(karteOffen); male(); ladeGrund();
@@ -270,9 +271,9 @@ async function ladeGrund() {
   kanal = (grund.kanaele || []).map(k => [3, ...k]).sort((a, b) => (b[4] || 0) - (a[4] || 0));
   male();
 }
-const EBENEN = { kSehen: 'sehen', kMeine: 'meine' };
-const ebenen = () => { for (const [i, k] of Object.entries(EBENEN)) { const an = lies(k, true); $(i).setAttribute('aria-pressed', an); $(i).classList.toggle('an', an); } };
-for (const [i, k] of Object.entries(EBENEN)) $(i).onclick = () => { merke(k, !lies(k, true)); ebenen(); male(); };
+const EBENEN = { kSehen: 'sehen', kMeine: 'meine', kGeld: 'geld' };
+const ebenen = () => { for (const [i, k] of Object.entries(EBENEN)) { const an = lies(k, true); $(i).setAttribute('aria-pressed', an); $(i).classList.toggle('an', an); } $('kGeld').classList.toggle('hide', !kasse.length); $('kFilter').classList.toggle('hide', !geldAn()); };
+for (const [i, k] of Object.entries(EBENEN)) $(i).onclick = () => { merke(k, !lies(k, true)); if (k === 'geld' && karteOffen?.startsWith('geld')) blattZu(); ebenen(); male(); };
 function male() {
   const P = p => { const [x, y] = xy(p); return [(x - sicht.x) / sicht.mpp + sicht.w / 2, (y - sicht.y) / sicht.mpp + sicht.h / 2]; };
   const F = l => l.map(q => q.map(v => v.toFixed(1)).join(',')).join(' '), drin = ([x, y]) => x > -40 && y > -20 && x < sicht.w + 40 && y < sicht.h + 20;
@@ -282,6 +283,8 @@ function male() {
   let o = '';
   for (const l of Object.values(stadt.linien)) if (l.art === 'bahn') o += `<polyline points="${F(l.halte.map(h => stadt.halte[h[0]]).filter(hatOrt).map(P))}" fill="none" stroke="${l.farbe}" stroke-width="4" stroke-linejoin="round"/>`;
   const text = [], belegt = [];
+  geldGruppen = geldAn() ? G.gruppen(G.waehle(kasse, geldFilter).filter(hatOrt).map(a => { const [x, y] = P(a); return { a, x, y: y - 25 }; }).filter(q => drin([q.x, q.y]))) : [];
+  for (const g of geldGruppen) { const s = G.summe(g.l, kursHier()); g.t = s.ohneKurs === g.l.length ? 'ohne Kurs' : euroKurz(s.euro); g.w = g.t.length * 7.5 + 18; belegt.push([g.x - g.w / 2 - 2, g.y - 16, g.x + g.w / 2 + 2, g.y + 16]); }
   const frei = (...n) => !n.some(b => belegt.some(c => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1])) && belegt.push(...n);
   const wort = (x, y, t, art = '') => { if (frei([x + 9, y - 9, x + 12 + t.length * 7, y + 9])) text.push(`<text x="${x + 10}" y="${y + 4}" class="${art}">${esc(t)}</text>`); };
   const orte = stadt.ziele.filter(hatOrt).filter(z => z.art === 'flughafen' || sehen).map(z => ({ z, p: P(z) })).filter(x => drin(x.p));
@@ -321,6 +324,8 @@ function male() {
   o += text.join('');
   if (punkt) { const [x, y] = P(punkt); o += `<path d="M${x} ${y}l-7-10a14 14 0 1 1 14 0z" style="fill:var(--acc)" stroke="#fff" stroke-width="2"/><circle cx="${x}" cy="${y - 21}" r="5" fill="#fff"/>`; }
   if (pos) { const [x, y] = P(pos); o += `<circle cx="${x}" cy="${y}" r="${Math.min(400, Math.max(12, pos.acc / sicht.mpp))}" fill="#3b82f633"/><circle cx="${x}" cy="${y}" r="8" fill="#3b82f6" stroke="#fff" stroke-width="3"/>`; }
+  // zuletzt und über der Stelle, damit der eigene Standort den Betrag nicht verdeckt
+  for (const g of geldGruppen) o += `<g class="geld"><rect x="${g.x - g.w / 2}" y="${g.y - 14}" width="${g.w}" height="28" rx="14"/><path d="M${g.x - 6} ${g.y + 13}l6 11 6 -11z"/><text x="${g.x}" y="${g.y + 5}">${g.t}</text></g>`;
   $('kOben').innerHTML = o;
 }
 const ichAufKarte = () => sicht && male();
@@ -343,6 +348,8 @@ $('karte').onpointerup = $('karte').onpointercancel = e => {
   if (e.type === 'pointerup' && gezogen <= 6) { // nächster Halt oder Ort im Umkreis von 28 px, sonst der angetippte Punkt
     const c = Math.cos(stadt.mitte[0] * Math.PI / 180), hier = { lat: +(stadt.mitte[0] - (sicht.y + (e.offsetY - sicht.h / 2) * sicht.mpp) / 111320).toFixed(6), lon: +(stadt.mitte[1] + (sicht.x + (e.offsetX - sicht.w / 2) * sicht.mpp) / 111320 / c).toFixed(6) };
     if (setzen) return setzePunkt(hier);
+    const g = geldGruppen.findLast(g => Math.abs(g.x - e.offsetX) < Math.max(24, g.w / 2 + 4) && Math.abs(g.y - e.offsetY) < 22);
+    if (g) { punkt = null; if (g.l.length === 1) geldEine(g.l[0].id); else geldListe(g.l.map(a => a.id), 'an dieser Stelle'); return male(); }
     let best = null; for (const [id, h] of [...Object.entries(stadt.halte), ...stadt.ziele.filter(z => z.art === 'flughafen' || lies('sehen', true)).map(z => ['ziel:' + z.id, z]), ...(lies('meine', true) ? marken.map(o => ['marke:' + o.id, o]) : [])]) if (hatOrt(h)) { const [x, y] = xy(h), d = Math.hypot((x - sicht.x) / sicht.mpp + sicht.w / 2 - e.offsetX, (y - sicht.y) / sicht.mpp + sicht.h / 2 - (id.startsWith('marke:') && sicht.mpp <= 25 ? 16 : 0) - e.offsetY); if (d < (id.startsWith('marke:') ? 20 : 28) && (!best || d < best.d)) best = { id, d }; }
     // Wie in anderen Karten: Ist etwas offen, schließt ein Tipp daneben. Erst der nächste wählt eine neue Stelle.
     if (best) { punkt = null; haltKarte(best.id); male(); } else if (karteOffen) blattZu(); else { punkt = hier; punktKarte(); male(); }
@@ -382,11 +389,51 @@ $('kHalt').onclick = e => {
   if ('neu' in d) neueMarke(punkt);
   if ('punkt' in d) los({ punkt });
   if ('zu' in d) blattZu();
-  if ('abbruch' in d) history.back();
+  if ('abbruch' in d) { if (setzen?.startsWith('geld:')) { const id = setzen.slice(5); setzen = null; geldEine(id); } else history.back(); }
+  if (d.geld) geldEine(d.geld);
+  if (d.geldOrt) { setzen = 'geld:' + d.geldOrt; hinweis('<b>Tippe auf die Stelle, an der du bezahlt hast</b><div class="zeile"><button data-abbruch>Abbrechen</button></div>'); male(); }
+  if (d.geldAlt) { const o = lies('geldorte', {}); delete o[d.geldAlt]; merke('geldorte', o); ladeKasse(); geldEine(d.geldAlt); male(); }
 };
+
+/* Ausgaben aus der Reisekasse. Korrigierte Orte liegen getrennt unter geldorte, damit nie zwei Apps denselben Eintrag schreiben. */
+const KASSE = 'reisekasse:items', geldAn = () => kasse.length > 0 && lies('geld', true);
+const kursHier = () => stadt.waehrung.code === 'THB' ? lies('kurs:THB', null)?.rate : null; // die Reisekasse kennt nur Baht und Euro
+const euroGenau = x => x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+const euroKurz = x => Math.abs(x) < 10 ? x.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' €' : Math.round(x).toLocaleString('de-DE') + ' €';
+const original = a => a.betrag.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + (a.waehrung === 'EUR' ? ' €' : ' ฿');
+const tagName = (t, lang) => { const d = new Date(), k = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; if (t === k(d)) return 'Heute'; d.setDate(d.getDate() - 1); return t === k(d) ? 'Gestern' : new Date(t + 'T12:00').toLocaleDateString('de-DE', lang ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'numeric' }); };
+function ladeKasse() {
+  let t = null; try { t = localStorage.getItem(KASSE); } catch { /* privater Modus */ }
+  kasse = G.ausgaben(t, lies('geldorte', {}));
+  const wahl = (id, k, alle, l) => { if (!l.some(x => x[0] === geldFilter[k])) geldFilter[k] = ''; $(id).innerHTML = [['', alle], ...l].map(([w, n]) => `<option value="${esc(w)}" ${w === geldFilter[k] ? 'selected' : ''}>${esc(n)}</option>`).join(''); };
+  wahl('gTag', 'tag', 'Ganze Reise', [...new Set(kasse.map(a => a.tag))].map(x => [x, tagName(x)]));
+  wahl('gArt', 'art', 'Alle Arten', [...new Set(kasse.map(a => a.art))].sort((a, b) => a.localeCompare(b, 'de')).map(x => [x, x]));
+  $('gSumme').textContent = euroKurz(G.summe(G.waehle(kasse, geldFilter), kursHier()).euro); ebenen();
+}
+for (const [i, k] of [['gTag', 'tag'], ['gArt', 'art']]) $(i).onchange = e => { geldFilter[k] = e.target.value; ladeKasse(); if (karteOffen?.startsWith('geld')) blattZu(); else male(); };
+const geldZeile = a => { const e = G.inEuro(a, kursHier()); return `<button class="liste" data-geld="${esc(a.id)}"><span><b>${esc(a.notiz || a.art)}</b><span class="mut">${tagName(a.tag)} ${esc(a.zeit)}${a.notiz ? ', ' + esc(a.art) : ''}</span></span><span class="r">${original(a)}${a.waehrung !== 'EUR' && e != null ? `<br><span class="mut">${euroGenau(e)}</span>` : ''}</span></button>`; };
+function geldListe(ids, wo) {
+  const l = kasse.filter(a => ids.includes(a.id)); if (!l.length) return blattZu();
+  const s = G.summe(l, kursHier()), o = l.filter(hatOrt), mitte = o.length && wo ? { lat: o.reduce((x, a) => x + a.lat, 0) / o.length, lon: o.reduce((x, a) => x + a.lon, 0) / o.length } : null;
+  blatt(`<b>${euroGenau(s.euro)}${wo ? ' ' + wo : ''}</b><div class="mut" style="margin-bottom:8px">${l.length} Ausgaben${s.ohneKurs ? `, davon ${s.ohneKurs} ohne Kurs und nicht in der Summe` : ''}</div>${l.map(geldZeile).join('')}`, 'geld', mitte);
+}
+function geldEine(id) {
+  const a = kasse.find(a => a.id === id); if (!a) return blattZu();
+  const e = G.inEuro(a, kursHier()), da = hatOrt(a);
+  blatt(`<b>${original(a)}${a.waehrung !== 'EUR' && e != null ? ' · ' + euroGenau(e) : ''}</b><div>${esc(a.notiz || a.art)}</div><div class="mut">${tagName(a.tag, true)}, ${esc(a.zeit)}${a.notiz ? ', ' + esc(a.art) : ''}<br>${!da ? 'Kein Ort gespeichert.' : a.korrigiert ? 'Ort von dir gesetzt.' : 'Ort beim Eintragen' + (a.genau ? `, auf ${m(a.genau)} genau` : '') + '.'}</div><div class="zeile"><button data-geld-ort="${esc(id)}">${da ? 'Ort korrigieren' : 'Ort setzen'}</button>${a.korrigiert ? `<button data-geld-alt="${esc(id)}">Zurücksetzen</button>` : ''}</div>`, 'geld', a);
+}
+$('gSumme').onclick = () => {
+  const l = G.waehle(kasse, geldFilter), ohne = l.filter(a => !hatOrt(a)), fern = l.filter(a => hatOrt(a) && !inStadt(a)), s = G.summe(l, kursHier());
+  punkt = null; blatt(`<b>${euroGenau(s.euro)}</b><div class="mut">${l.length} ${l.length === 1 ? 'Ausgabe' : 'Ausgaben'}${geldFilter.tag ? ', ' + tagName(geldFilter.tag) : ''}${geldFilter.art ? ', ' + esc(geldFilter.art) : ''}${s.ohneKurs ? `<br>${s.ohneKurs} ohne Kurs, nicht in der Summe` : ''}</div>${ohne.length ? `<h2>Ohne Ort, nicht auf der Karte</h2>${ohne.map(geldZeile).join('')}` : ''}${fern.length ? `<h2>Weit weg von ${esc(stadt.name)}</h2>${fern.map(geldZeile).join('')}` : ''}<p class="mut">Eintragen und ändern in der <a href="../fahrtenbuch/ausgaben/" target="_blank" rel="noopener">Reisekasse</a>. Gespeichert ist der Ort, an dem du eingetragen hast.</p>`, 'geld', null); male();
+};
+/* Neue Ausgaben zeigen, sobald man aus der Reisekasse zurückkommt */
+const kasseNeu = () => { if (stadt && ansicht === 'vKarte' && !setzen) { ladeKasse(); male(); } };
+addEventListener('storage', e => { if (e.key === KASSE) kasseNeu(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) kasseNeu(); });
 
 /* Meine Orte: jede Eingabe wird sofort gespeichert, damit nichts verloren geht, wenn das Handy für die Kamera die App beendet */
 let marken = [], offenId = null, setzen = null, punkt = null, karteOffen = null, filter = { liste: '', art: '', q: '' }, vorschau = null;
+let kasse = [], geldGruppen = [], geldFilter = { tag: '', art: '' };
 const marke = () => marken.find(o => o.id === offenId);
 const inStadt = o => hatOrt(o) && meter(o, { lat: stadt.mitte[0], lon: stadt.mitte[1] }) < 60000;
 const listen = () => [...new Set(marken.map(o => o.liste))].sort((a, b) => a.localeCompare(b, 'de'));
@@ -404,7 +451,9 @@ function hierMerken() {
   neueMarke({ lat: +pos.lat.toFixed(6), lon: +pos.lon.toFixed(6) });
 }
 $('kHier').onclick = hierMerken;
-async function setzePunkt(p) { const o = marken.find(o => o.id === setzen); setzen = null; if (o) { Object.assign(o, p); await sichereMarke(o); toast('Position gesetzt'); } history.back(); }
+async function setzePunkt(p) {
+  if (setzen.startsWith('geld:')) { const id = setzen.slice(5); setzen = null; merke('geldorte', { ...lies('geldorte', {}), [id]: p }); ladeKasse(); geldEine(id); return male(); }
+  const o = marken.find(o => o.id === setzen); setzen = null; if (o) { Object.assign(o, p); await sichereMarke(o); toast('Position gesetzt'); } history.back(); }
 const sicher = (b, t) => { if (b.dataset.sicher) return true; b.dataset.sicher = 1; b.textContent = t; b.classList.add('warn'); return false; }; // zweiter Tipp bestätigt
 
 function zeichneOrte() {
@@ -559,7 +608,7 @@ function zeichneMehr() {
   <h2>Weitergeben</h2><div class="zeile"><button data-app>App an Mitreisende schicken</button></div>
   <h2>Auf den Startbildschirm</h2><p class="mut">Android, Chrome: Menü mit den drei Punkten, dann „App installieren“ oder „Zum Startbildschirm“.<br>iPhone, Safari: Teilen, dann „Zum Home-Bildschirm“.<br>Einmal mit Internet öffnen, bis oben „offline bereit“ steht.</p>
   ${staedte.length > 1 ? `<h2>Stadt</h2><select id="stadtWahl">${staedte.map(s => `<option value="${esc(s.id)}" ${s.id === stadt.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
-  <h2>Gut zu wissen</h2><ul class="mut" style="padding-left:20px">${stadt.hinweise.map(x => `<li>${esc(x)}</li>`).join('')}<li>Dein Standort bleibt auf dem Handy. Erst „Google Maps öffnen“ führt zu Google.</li></ul>
+  <h2>Gut zu wissen</h2><ul class="mut" style="padding-left:20px">${stadt.hinweise.map(x => `<li>${esc(x)}</li>`).join('')}<li>Dein Standort bleibt auf dem Handy. Erst „Google Maps öffnen“ führt zu Google.</li><li>Ausgaben auf der Karte kommen aus der Reisekasse im selben Browser. Niemand sonst sieht sie, auch nicht, wenn du die App weitergibst.</li></ul>
   <details><summary>Preisquellen</summary><table>${Object.values(stadt.tarife).filter(t => t.typ !== 'offen').map(t => `<tr><td>${esc(t.name)}</td><td>${tarifText(t)}</td><td>${t.quelle ? `<a href="${esc(t.quelle.url)}" target="_blank" rel="noopener">${esc(t.quelle.name)}</a>` : 'Richtwert, nicht beim Betreiber belegt'}</td></tr>`).join('')}</table></details>
   <details><summary>Lagedaten und Lizenz</summary><p class="mut">${esc(stadt.geodaten.text)}, ${esc(stadt.geodaten.lizenz)}, Stand ${new Date(stadt.geodaten.stand).toLocaleDateString('de-DE')}. <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">Lizenz</a>, <a href="${stadt.geodaten.quelle}" target="_blank" rel="noopener">Quelle</a>, <a href="staedte/${stadt.id}.json">Datendatei</a>.</p></details>`;
   $('farbWahl').onchange = e => { merke('farbe', e.target.value); farbe(); };

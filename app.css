@@ -45,7 +45,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
 #kGrund.nah .s2{stroke-width:6}#kGrund.nah .r2{stroke-width:7.5}#kGrund.nah .s1,#kGrund.nah .s0{stroke-width:9}#kGrund.nah .r1,#kGrund.nah .r0{stroke-width:11}
 #kGrund.fern .s2,#kGrund.fern .rand{display:none}#kGrund.fern .s1{stroke-width:1.5}#kGrund.fern .s0{stroke-width:2.5}
 #kOben text{font-size:13px;fill:var(--ink);stroke:var(--kbg);stroke-width:3px;paint-order:stroke}#kOben .ort{font-weight:700}#kOben .str{font-size:12px;fill:var(--strt)}
-#kEbenen{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px;pointer-events:none}#kEbenen button{pointer-events:auto;min-height:44px;font-size:14px;padding:0 11px;color:var(--mut)}#kEbenen .an{color:var(--ink);border-color:var(--acc)}
+#kEbenen{position:absolute;left:8px;right:8px;top:8px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}#kEbenen button{pointer-events:auto;min-height:44px;font-size:14px;padding:0 11px;color:var(--mut)}#kEbenen .an{color:var(--ink);border-color:var(--acc)}
 #kGrund .kanal{stroke:var(--fluss);stroke-width:2.5}#kGrund.nah .kanal{stroke-width:6}#kGrund.fern .kanal{display:none}
 #kGrund .saum{stroke:var(--kbg);stroke-width:7}#kGrund.fern .saum{display:none}
 #kGrund .boot{stroke:color-mix(in srgb,var(--f) var(--satt),#fff);stroke-width:4;stroke-dasharray:9 6;stroke-linecap:butt}#kGrund.fern .boot{stroke-width:2.5}
@@ -75,3 +75,5 @@ dialog{border:0;border-radius:13px;background:var(--card);color:var(--ink);paddi
 .antworten{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.antworten button{padding:10px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;line-height:1.25}.antworten .zb{width:44px;height:44px}.antworten small{color:var(--mut)}.antworten [aria-pressed=true]{border:3px solid var(--ok)}.antworten [aria-pressed=true] small{color:var(--ink);font-size:16px;font-weight:700}
 #vNummern .zweit{padding:0 4px;font-size:15px}#tZahl{font-size:28px;height:60px;text-align:center}#tErg{text-align:center;margin:12px 0}#vAnleitung ol{margin:0;padding-left:20px}#vAnleitung li{margin-bottom:6px}
 @media(max-width:389px){#fuss button{font-size:13px}}
+#kFilter{display:flex;gap:6px;width:100%}#kFilter>*{pointer-events:auto;height:44px;font-size:14px;padding:0 8px}#kFilter select{flex:1}#kFilter button{flex:none;color:var(--ink);font-weight:700}
+#kOben .geld rect{fill:#0b6b5e;stroke:#fff;stroke-width:2}#kOben .geld path{fill:#0b6b5e}#kOben .geld text{fill:#fff;stroke:none;font-weight:700;text-anchor:middle}
