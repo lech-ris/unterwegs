@@ -211,7 +211,7 @@ function zeichneRoute() {
   const bahnSpaet = r.schritte.some(s => s.verkehr === 'bahn') && (w.min >= 1380 || w.min < 360);
   h += `<p class="mut">${bahnSpaet ? 'Letzte oder erste Bahn an der Station prüfen. ' : ''}Zeiten geschätzt, kein Live-Fahrplan. Preise Stand ${new Date(stadt.stand).toLocaleDateString('de-DE')}.${w.tag === 'holiday' ? ' Heute ist Feiertag, Boote können anders fahren.' : ''}</p>`;
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
-  const f = r.schritte.slice(schritt).find(s => s.art === 'fuss'), z = f && (hatOrt(f.nach) ? f.nach.lat + ',' + f.nach.lon : f.nach.name + ', ' + stadt.name);
+  const f = r.schritte.slice(schritt).find(s => s.art === 'fuss'), z = f && (hatOrt(f.nach) && !f.nach.key?.startsWith('ziel:') ? f.nach.lat + ',' + f.nach.lon : f.nach.name + ', ' + stadt.name);
   $('maps').parentElement.classList.toggle('hide', !f);
   if (f) $('maps').href = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + encodeURIComponent(z);
 }
@@ -249,23 +249,54 @@ function zeichneKarte() {
   if (!sicht) { const [x, y] = pos && !weitWeg() ? xy(pos) : [0, 0]; sicht = { x, y, mpp: pos && !weitWeg() ? 8 : 22 }; }
   sicht.w = b.width; sicht.h = b.height; s.setAttribute('viewBox', `0 0 ${b.width} ${b.height}`);
   $('kQuelle').innerHTML = `Lagedaten: <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">${esc(stadt.geodaten.text)}</a>, ${esc(stadt.geodaten.lizenz)}.`;
+  sehenKnopf(); male(); ladeGrund();
+}
+/* Straßen und Wasser liegen fest in Metern und werden nur verschoben, das hält die Karte flüssig */
+let grund = null;
+async function ladeGrund() {
+  if (grund || !stadt.karte) return;
+  try { grund = await (await fetch(stadt.karte)).json(); } catch { return toast('Straßen konnten nicht geladen werden'); }
+  const weg = d => { let a = 0, b = 0, s = ''; for (let i = 0; i < d.length; i += 2) { a += d[i]; b += d[i + 1]; const [x, y] = xy({ lat: a / 1e5, lon: b / 1e5 }); s += (i ? 'L' : 'M') + Math.round(x) + ' ' + Math.round(y); } return s; };
+  const je = ['', '', '']; for (const [art, , l] of grund.strassen) je[art] += l.map(weg).join('');
+  $('kGrund').innerHTML = `<path class="wasser" d="${grund.wasser.map(w => weg(w) + 'Z').join('')}"/>` + [2, 1, 0].map(i => `<path class="rand r${i}" d="${je[i]}"/>`).join('') + [2, 1, 0].map(i => `<path class="s${i}" d="${je[i]}"/>`).join('');
   male();
 }
+$('kSehen').onclick = () => { merke('sehen', !lies('sehen', true)); sehenKnopf(); male(); };
+const sehenKnopf = () => { const an = lies('sehen', true); $('kSehen').setAttribute('aria-pressed', an); $('kSehen').classList.toggle('an', an); };
 function male() {
   const P = p => { const [x, y] = xy(p); return [(x - sicht.x) / sicht.mpp + sicht.w / 2, (y - sicht.y) / sicht.mpp + sicht.h / 2]; };
   const F = l => l.map(q => q.map(v => v.toFixed(1)).join(',')).join(' '), drin = ([x, y]) => x > -40 && y > -20 && x < sicht.w + 40 && y < sicht.h + 20;
-  let o = `<polyline points="${F((stadt.fluss || []).map(([lat, lon]) => P({ lat, lon })))}" fill="none" style="stroke:var(--fluss)" stroke-width="${Math.max(6, 200 / sicht.mpp)}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  $('kGrund').setAttribute('transform', `translate(${sicht.w / 2 - sicht.x / sicht.mpp} ${sicht.h / 2 - sicht.y / sicht.mpp}) scale(${1 / sicht.mpp})`);
+  $('kGrund').setAttribute('class', sicht.mpp > 45 ? 'fern' : sicht.mpp < 9 ? 'nah' : '');
+  const sehen = lies('sehen', true);
+  let o = '';
   for (const l of Object.values(stadt.linien)) if (l.art === 'bahn') o += `<polyline points="${F(l.halte.map(h => stadt.halte[h[0]]).filter(hatOrt).map(P))}" fill="none" stroke="${l.farbe}" stroke-width="4" stroke-linejoin="round"/>`;
   const text = [], belegt = [];
+  const frei = b => !belegt.some(c => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1]) && belegt.push(b);
+  const wort = (x, y, t, art = '') => { if (frei([x + 9, y - 9, x + 12 + t.length * 7, y + 9])) text.push(`<text x="${x + 10}" y="${y + 4}" class="${art}">${esc(t)}</text>`); };
+  const orte = stadt.ziele.filter(hatOrt).filter(z => z.art === 'flughafen' || sehen).map(z => ({ z, p: P(z) })).filter(x => drin(x.p));
   const reihen = Object.entries(stadt.halte).filter(([, h]) => hatOrt(h)).map(([id, h]) => ({ id, h, p: P(h) })).filter(x => drin(x.p));
-  for (const { id, h, p: [x, y] } of reihen) {
-    o += h.art === 'boot' ? `<rect data-halt="${id}" x="${x - 6}" y="${y - 6}" width="12" height="12" rx="2" style="fill:var(--anleger);stroke:var(--kbg)" stroke-width="2"/>` : `<circle data-halt="${id}" cx="${x}" cy="${y}" r="6" style="fill:var(--halt);stroke:var(--kbg)" stroke-width="2"/>`;
-    const b = [x + 9, y - 9, x + 12 + h.name.length * 7, y + 9];
-    if (sicht.mpp < 14 && !belegt.some(c => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1])) { belegt.push(b); text.push(`<text x="${x + 10}" y="${y + 4}" font-size="13" style="fill:var(--ink);stroke:var(--kbg)" stroke-width="3" paint-order="stroke" data-halt="${id}">${esc(h.name)}</text>`); }
+  for (const { p: [x, y] } of [...reihen, ...orte]) if (sicht.mpp < 14) belegt.push([x - 7, y - 7, x + 7, y + 7]);
+  for (const { h, p: [x, y] } of reihen) o += h.art === 'boot' ? `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" rx="2" style="fill:var(--anleger);stroke:var(--kbg)" stroke-width="2"/>` : `<circle cx="${x}" cy="${y}" r="${sicht.mpp > 30 ? 4 : 6}" style="fill:var(--halt);stroke:var(--kbg)" stroke-width="2"/>`;
+  for (const { z, p: [x, y] } of orte) {
+    if (z.art === 'flughafen') o += `<circle cx="${x}" cy="${y}" r="14" fill="#2563eb" stroke="#fff" stroke-width="2"/><path transform="translate(${x - 9} ${y - 9}) scale(.75)" fill="#fff" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>`;
+    else o += `<path d="M${x} ${y - 9}l2.6 5.7 6.2.7-4.6 4.2 1.3 6.1-5.5-3.1-5.5 3.1 1.3-6.1-4.6-4.2 6.2-.7z" fill="#ff4f00" style="stroke:var(--kbg)" stroke-width="1.5"/>`;
+    if (z.art === 'flughafen') { belegt.push([x - 15, y - 15, x + 15, y + 15]); wort(x + 6, y, z.name, 'ort'); } else if (sicht.mpp < 18) wort(x, y, z.name, 'ort');
+  }
+  if (sicht.mpp < 14) for (const { h, p: [x, y] } of reihen) wort(x, y, h.name);
+  // Straßennamen zuletzt: Halte und Ziele haben Vorrang, jeder Name höchstens alle 260 px
+  if (grund) for (const [art, name, , l] of grund.strassen) {
+    if (!name || sicht.mpp > [40, 32, 13][art]) continue;
+    const da = [], kurz = name.replace(/ Road$/, ' Rd').replace(/Expressway$/, 'Expy');
+    for (let i = 0; i < l.length; i += 3) {
+      const [x, y] = P({ lat: l[i] / 1e5, lon: l[i + 1] / 1e5 }), w = l[i + 2], b = kurz.length * 3.2, c = Math.abs(Math.cos(w * Math.PI / 180)), s = Math.abs(Math.sin(w * Math.PI / 180));
+      if (x < 10 || y < 10 || x > sicht.w - 10 || y > sicht.h - 10 || da.some(d => Math.hypot(d[0] - x, d[1] - y) < 260)) continue;
+      if (frei([x - b * c - 5, y - b * s - 6, x + b * c + 5, y + b * s + 6])) { da.push([x, y]); text.push(`<text class="str" text-anchor="middle" transform="translate(${x} ${y}) rotate(${w})" dy="4">${esc(kurz)}</text>`); }
+    }
   }
   o += text.join('');
   if (pos) { const [x, y] = P(pos); o += `<circle cx="${x}" cy="${y}" r="${Math.min(400, Math.max(12, pos.acc / sicht.mpp))}" fill="#3b82f633"/><circle cx="${x}" cy="${y}" r="8" fill="#3b82f6" stroke="#fff" stroke-width="3"/>`; }
-  $('karte').innerHTML = o;
+  $('kOben').innerHTML = o;
 }
 const ichAufKarte = () => sicht && male();
 function zoom(f, cx = sicht.w / 2, cy = sicht.h / 2) {
@@ -285,13 +316,17 @@ $('karte').onpointermove = e => {
 $('karte').onpointerup = $('karte').onpointercancel = e => {
   finger.delete(e.pointerId);
   if (e.type === 'pointerup' && gezogen <= 6) { // nächster Halt im Umkreis von 28 px
-    let best = null; for (const [id, h] of Object.entries(stadt.halte)) if (hatOrt(h)) { const [x, y] = xy(h), d = Math.hypot((x - sicht.x) / sicht.mpp + sicht.w / 2 - e.offsetX, (y - sicht.y) / sicht.mpp + sicht.h / 2 - e.offsetY); if (d < 28 && (!best || d < best.d)) best = { id, d }; }
+    let best = null; for (const [id, h] of [...Object.entries(stadt.halte), ...stadt.ziele.filter(z => z.art === 'flughafen' || lies('sehen', true)).map(z => ['ziel:' + z.id, z])]) if (hatOrt(h)) { const [x, y] = xy(h), d = Math.hypot((x - sicht.x) / sicht.mpp + sicht.w / 2 - e.offsetX, (y - sicht.y) / sicht.mpp + sicht.h / 2 - e.offsetY); if (d < 28 && (!best || d < best.d)) best = { id, d }; }
     if (best) haltKarte(best.id);
   }
 };
 $('karte').onwheel = e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.offsetX, e.offsetY); };
 $('kKnopf').onclick = e => { const z = e.target.dataset.z; if (z == null) return; if (+z) return zoom(+z); if (!pos || weitWeg()) return toast('Kein Standort in ' + stadt.name); [sicht.x, sicht.y] = xy(pos); sicht.mpp = 6; male(); };
 function haltKarte(id, hin) {
+  if (id.startsWith('ziel:')) {
+    const z = stadt.ziele.find(z => 'ziel:' + z.id === id);
+    $('kHalt').innerHTML = `<div class="karte"><b>${esc(z.name)}</b><div class="mut">${esc(z.info)}</div><div class="zeile"><button data-hin="${id}">Hierhin</button></div></div>`; return;
+  }
   const h = stadt.halte[id];
   if (hin && hatOrt(h)) { [sicht.x, sicht.y] = xy(h); sicht.mpp = 5; male(); }
   const L = Object.values(stadt.linien).filter(l => l.art === 'bahn' && l.halte.some(x => x[0] === id)).concat([...new Set(stadt.fahrten.filter(f => f.halte.includes(id)).map(f => f.linie))].map(l => stadt.linien[l]));

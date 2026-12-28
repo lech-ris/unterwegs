@@ -87,7 +87,7 @@ function einstieg(stadt, e, zeit, wann) {
 /** Ziel oder Start auflösen: "ziel:watpho", "r_siam" oder { lat, lon, name }. */
 export function ort(stadt, k) {
   if (k && typeof k === 'object') return { name: k.name || 'Dein Standort', lat: k.lat, lon: k.lon, punkt: true };
-  if (k?.startsWith('ziel:')) { const z = stadt.ziele.find(z => z.id === k.slice(5)); return z && { name: z.name, key: k, zugang: z.zugang }; }
+  if (k?.startsWith('ziel:')) { const z = stadt.ziele.find(z => z.id === k.slice(5)); return z && { name: z.name, key: k, lat: z.lat, lon: z.lon, zugang: z.zugang }; }
   const h = stadt.halte[k];
   return h && { name: h.name, key: k, lat: h.lat, lon: h.lon, halt: k, zugang: [[k, 0]] };
 }
@@ -135,7 +135,7 @@ function suche(n, von, nach, wann, ohne) {
 function aufbereiten(st, x, von, nach, wann) {
   const S = [], H = id => ({ ...st.halte[id], id });
   const fuss = (zu, min) => { const l = S.at(-1); if (l?.art === 'fuss') { l.min += min; l.nach = zu; } else if (min > 0) S.push({ art: 'fuss', nach: zu, min }); };
-  const ziel = { name: nach.name, lat: nach.lat, lon: nach.lon };
+  const ziel = { name: nach.name, key: nach.key, lat: nach.lat, lon: nach.lon };
   if (x.ab && x.erster) fuss(H(x.ab), x.erster);
   for (const e of x.weg) {
     if (e.art === 'fuss') fuss(H(e.zu.slice(2)), e.min);

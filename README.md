@@ -9,6 +9,7 @@ Statische Web-App ohne Server, ohne Anmeldung, ohne Build. Läuft nach dem erste
 | `index.html`, `app.css`, `app.js` | Oberfläche |
 | `route.js` | Routen, Preise, Entfernungen. Kennt keine Stadt |
 | `staedte/bangkok.json` | Alle Daten zu Bangkok samt Quellen |
+| `staedte/bangkok-karte.json` | Hauptstraßen, Namen und Wasserflächen für die Karte |
 | `sw.js` | Offline-Speicher |
 
 ## Entwickeln
@@ -31,8 +32,7 @@ Tarifarten: `fest`, `stationen`, `zonen` (Kern, Verlängerung, Deckel), `abschni
 
 - Fahr-, Geh- und Wartezeiten sind Schätzungen. Entfernungen sind Luftlinie.
 - Prüfstand und Quellen der Bootsfahrpläne (28.12.2026) stehen in der Datendatei und in der App unter „Fahrpläne“.
-- Gelbe Linie nur mit vier Stationen, Pink und Rote Linien fehlen.
-- Der Flussverlauf ist aus den Anlegern angenähert.
+- Gelbe Linie nur mit vier Stationen, die Pinke und die Hellrote Linie fehlen.
 
 ## Offline-Speicher
 
@@ -41,3 +41,5 @@ Die App-Dateien liegen in IndexedDB, nicht im Cache-Speicher. Der Service Worker
 ## Lizenz der Lagedaten
 
 Koordinaten in `staedte/bangkok.json`: © OpenStreetMap-Mitwirkende, aufbereitet von der Travel Behavior Research Group, Chulalongkorn University ([TravBhv](https://github.com/pongsun-b/TravBhv)), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Die daraus abgeleiteten Punktdaten stehen unter derselben Lizenz.
+
+Straßen, Wasserflächen und Flussverlauf in `staedte/bangkok-karte.json` und `staedte/bangkok.json`: © OpenStreetMap-Mitwirkende, über [Overture Maps](https://docs.overturemaps.org/attribution/) (Ausgabe 2026-12-16.0), ebenfalls ODbL 1.0. Koordinaten der Ziele: überwiegend OpenStreetMap, einzelne von Hand gesetzt.

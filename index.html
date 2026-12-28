@@ -44,7 +44,7 @@ document.documentElement.dataset.farbe=f==='hell'||f==='dunkel'?f:matchMedia('(p
   </details>
 </main>
 
-<main id="vKarte" class="hide"><div id="kBox"><svg id="karte" role="img" aria-label="Karte der Linien und Halte"></svg><div id="kKnopf"><button data-z="1.6" aria-label="Vergrößern">+</button><button data-z="0.625" aria-label="Verkleinern">−</button><button data-z="0" aria-label="Zu meinem Standort">◎</button></div></div><div id="kHalt"></div><p class="mut">Lagegetreu, aber ohne Straßen. <span id="kQuelle"></span></p></main>
+<main id="vKarte" class="hide"><div id="kBox"><svg id="karte" role="img" aria-label="Karte mit Straßen, Linien und Halten"><g id="kGrund"></g><g id="kOben"></g></svg><button id="kSehen">★ Sehenswürdigkeiten</button><div id="kKnopf"><button data-z="1.6" aria-label="Vergrößern">+</button><button data-z="0.625" aria-label="Verkleinern">−</button><button data-z="0" aria-label="Zu meinem Standort">◎</button></div></div><div id="kHalt"></div><p class="mut">Nur Hauptstraßen, keine Navigation. <span id="kQuelle"></span></p></main>
 <main id="vPlan" class="hide"></main>
 <main id="vMehr" class="hide"></main>
 

@@ -48,5 +48,10 @@ test('Alle Ziele sind von Siam und vom Standort erreichbar', () => {
 test('Neujahr zählt als Feiertag in Bangkok-Zeit', () => assert.deepEqual(uhr(st, new Date('2026-12-31T18:30:00Z')), { min: 90, tag: 'holiday' }));
 test('Alle Dateien der App stehen im Offline-Speicher', () => {
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  for (const s of JSON.parse(fs.readFileSync(new URL('../staedte/liste.json', import.meta.url)))) assert.ok(sw.includes(s.datei));
+  for (const s of JSON.parse(fs.readFileSync(new URL('../staedte/liste.json', import.meta.url)))) { assert.ok(sw.includes(s.datei)); if (st.karte) assert.ok(sw.includes(st.karte)); }
+});
+test('Beide Flughäfen sind erreichbar und liegen richtig', () => {
+  assert.ok(r('r_siam', 'ziel:dmk')[0].linien.includes('rot_bahn'));
+  assert.ok(r('r_siam', 'ziel:airport')[0].linien.includes('arl'));
+  for (const z of st.ziele) assert.ok(hatOrt(z), z.id);
 });
