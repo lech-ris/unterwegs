@@ -396,6 +396,12 @@ async function neueMarke(p) {
   marken.push(o); await sichereMarke(o); navigator.storage?.persist?.().catch(() => {});
   oeffne(o.id); $('mName').select();
 }
+function hierMerken() {
+  if (!pos) return toast('Noch kein Standort');
+  if (pos.acc > 100) toast(`Standort nur auf ${m(pos.acc)} genau, bitte prüfen`);
+  neueMarke({ lat: +pos.lat.toFixed(6), lon: +pos.lon.toFixed(6) });
+}
+$('kHier').onclick = hierMerken;
 async function setzePunkt(p) { const o = marken.find(o => o.id === setzen); setzen = null; if (o) { Object.assign(o, p); await sichereMarke(o); toast('Position gesetzt'); } history.back(); }
 const sicher = (b, t) => { if (b.dataset.sicher) return true; b.dataset.sicher = 1; b.textContent = t; b.classList.add('warn'); return false; }; // zweiter Tipp bestätigt
 
@@ -440,7 +446,7 @@ $('vOrte').onclick = async e => {
   if (b.dataset.offen) return oeffne(b.dataset.offen);
   if (b.dataset.art) { filter.art = filter.art === b.dataset.art ? '' : b.dataset.art; for (const c of b.parentElement.children) c.setAttribute('aria-pressed', c.dataset.art === filter.art); return zeichneOrtListe(); }
   const was = b.dataset.o, tag = new Date().toISOString().slice(0, 10);
-  if (was === 'hier') { if (!pos) return toast('Noch kein Standort'); if (pos.acc > 100) toast(`Standort nur auf ${m(pos.acc)} genau, bitte prüfen`); neueMarke({ lat: +pos.lat.toFixed(6), lon: +pos.lon.toFixed(6) }); }
+  if (was === 'hier') hierMerken();
   if (was === 'karte') { geh('vKarte'); hinweis('<b>Tippe auf eine Stelle der Karte</b><div class="mut">Dann „Ort merken“.</div>'); }
   if (was === 'mehr') { mehr += 200; zeichneOrtListe(); }
   if (was === 'verwerfen') { vorschau = null; zeichneVorschau(); }

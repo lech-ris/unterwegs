@@ -62,3 +62,4 @@ textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:
 .zweit{background:var(--card);border-color:var(--line);color:var(--ink);font-weight:400}
 dialog{border:0;border-radius:13px;background:var(--card);color:var(--ink);padding:10px;width:min(96vw,560px);max-width:none}dialog::backdrop{background:#000c}dialog img{display:block;width:100%;max-height:76vh;object-fit:contain}
 #kHalt .karte{margin:0;position:relative;max-height:42vh;overflow:auto;box-shadow:0 2px 12px #0004}#kHalt .zeile{margin-bottom:0;clear:both}#kHalt .zu{float:right;margin:-8px -10px 0 6px;width:44px;min-height:44px;padding:0;border:0;background:none;font-size:26px;line-height:1;color:var(--mut)}
+#kHier{position:absolute;left:0;bottom:0;box-shadow:0 2px 8px #0004}#kUnten:has(#kHalt>*) #kHier{display:none}
