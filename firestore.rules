@@ -1,0 +1,59 @@
+rules_version = '2';
+// Gruppenkasse von "Unterwegs". Der Gruppencode ist zugleich die Dokument-ID:
+// Wer ihn kennt, kann beitreten. Gruppen auflisten kann niemand.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    match /gruppen/{g} {
+      function ich() { return request.auth.uid; }
+      function geraet() { return /databases/$(db)/documents/gruppen/$(g)/geraete/$(ich()); }
+      function dabei() { return request.auth != null && exists(geraet()); }
+      function person() { return get(geraet()).data.person; }
+      function gruender() { return request.auth != null && get(/databases/$(db)/documents/gruppen/$(g)).data.gruender == ich(); }
+      function text(t, n) { return t is string && t.size() <= n; }
+      function kennung(t) { return t is string && t.matches('^[a-z0-9]{6,40}$'); }
+
+      allow get: if request.auth != null;
+      allow create: if request.auth != null && g.matches('^[A-Z2-9]{12}$')
+        && request.resource.data.keys().hasOnly(['name', 'gruender', 'angelegt'])
+        && request.resource.data.keys().hasAll(['name', 'gruender', 'angelegt'])
+        && text(request.resource.data.name, 60)
+        && request.resource.data.gruender == ich() && request.resource.data.angelegt == request.time;
+      allow delete: if request.auth != null && resource.data.gruender == ich();
+
+      match /geraete/{uid} {
+        allow read: if dabei();
+        allow create, update: if request.auth != null && uid == ich()
+          && exists(/databases/$(db)/documents/gruppen/$(g))
+          && request.resource.data.keys().hasOnly(['person', 'gesehen'])
+          && kennung(request.resource.data.person) && request.resource.data.gesehen == request.time;
+        allow delete: if request.auth != null && (uid == ich() || gruender());
+      }
+      match /personen/{p} {
+        allow read: if dabei();
+        allow create, update: if dabei() && kennung(p)
+          && request.resource.data.keys().hasOnly(['name', 'weg', 'geaendert'])
+          && text(request.resource.data.name, 40) && request.resource.data.name.size() > 0
+          && request.resource.data.weg is bool && request.resource.data.geaendert == request.time;
+        allow delete: if gruender();
+      }
+      match /eintraege/{e} {
+        function gueltig(d) {
+          return d.keys().hasOnly(['typ', 'notiz', 'kat', 'betrag', 'waehrung', 'kurs', 'zahler', 'fuer', 'tag', 'zeit', 'lat', 'lon', 'autor', 'weg', 'geaendert'])
+            && d.typ in ['ausgabe', 'zahlung'] && text(d.notiz, 200) && text(d.kat, 40)
+            && d.betrag is int && d.betrag > -100000000000 && d.betrag < 100000000000 && d.betrag != 0
+            && d.waehrung is string && d.waehrung.matches('^[A-Z]{3}$')
+            && d.kurs is number && d.kurs > 0
+            && kennung(d.zahler) && d.fuer is list && d.fuer.size() > 0 && d.fuer.size() <= 100
+            && d.tag is string && d.tag.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && text(d.zeit, 5)
+            && (d.lat == null || d.lat is number) && (d.lon == null || d.lon is number)
+            && d.weg is bool && d.geaendert == request.time;
+        }
+        allow read: if dabei();
+        allow create: if dabei() && kennung(e) && gueltig(request.resource.data) && request.resource.data.autor == person();
+        allow update: if dabei() && gueltig(request.resource.data)
+          && resource.data.autor == person() && request.resource.data.autor == person();
+        allow delete: if gruender();
+      }
+    }
+  }
+}
