@@ -35,8 +35,8 @@ details{border:1px solid var(--line);border-radius:12px;padding:0 14px;margin:8p
 #fuss{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;max-width:560px;margin:auto;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 #fuss button{flex:1;border:0;background:none;color:var(--mut);padding:0;font-size:14px;min-height:56px}#fuss .an{color:var(--ink);font-weight:700}
 #toast{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 6px);max-width:536px;margin:auto;background:var(--ink);color:var(--bg);border-radius:11px;padding:10px 14px;font-weight:600;z-index:9}
-#kBox{position:relative;height:min(62vh,560px);border:1px solid var(--line);border-radius:13px;overflow:hidden;background:var(--kbg);margin-bottom:10px}
-#karte{width:100%;height:100%;touch-action:none;stroke:none}#kKnopf{position:absolute;right:8px;bottom:8px;display:grid;gap:6px}#kKnopf button{width:48px;padding:0;font-size:22px}
+#kBox{position:relative;height:62vh;height:max(340px,calc(100dvh - 196px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));border:1px solid var(--line);border-radius:13px;overflow:hidden;background:var(--kbg);margin-bottom:10px}
+#karte{width:100%;height:100%;touch-action:none;stroke:none}#kUnten{position:absolute;left:8px;right:8px;bottom:8px;display:flex;flex-direction:column;gap:8px;pointer-events:none}#kUnten>*{pointer-events:auto}#kKnopf{align-self:flex-end;display:grid;gap:6px}#kKnopf button{width:48px;padding:0;font-size:22px}
 table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}td,th{text-align:left;padding:5px 4px 5px 0;border-top:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600}
 label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
 #kGrund path{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}#kGrund .wasser{fill:var(--fluss);stroke:none}
@@ -61,3 +61,4 @@ textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:
 .wahl{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;font-size:16px;color:var(--ink)}.wahl input{width:22px;height:22px;flex:none}
 .zweit{background:var(--card);border-color:var(--line);color:var(--ink);font-weight:400}
 dialog{border:0;border-radius:13px;background:var(--card);color:var(--ink);padding:10px;width:min(96vw,560px);max-width:none}dialog::backdrop{background:#000c}dialog img{display:block;width:100%;max-height:76vh;object-fit:contain}
+#kHalt .karte{margin:0;position:relative;max-height:42vh;overflow:auto;box-shadow:0 2px 12px #0004}#kHalt .zeile{margin-bottom:0;clear:both}#kHalt .zu{float:right;margin:-8px -10px 0 6px;width:44px;min-height:44px;padding:0;border:0;background:none;font-size:26px;line-height:1;color:var(--mut)}
