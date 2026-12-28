@@ -1,0 +1,210 @@
+// Routen, Preise und Entfernungen. Kennt keine Stadt und keine Oberfläche: alles kommt aus staedte/*.json.
+const R = 6371000, rad = x => x * Math.PI / 180;
+export function meter(a, b) {
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+export function peilung(a, b) {
+  const y = Math.sin(rad(b.lon - a.lon)) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lon - a.lon));
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+// Luftlinie mal 1,3 Umweg bei 70 m pro Minute
+export const gehMin = m => m * 1.3 / 70;
+
+const seite = (p, q, r) => (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]);
+export function ueberFluss(fluss, a, b) {
+  const p = [a.lat, a.lon], q = [b.lat, b.lon];
+  for (let i = 1; i < (fluss || []).length; i++) {
+    const c = fluss[i - 1], d = fluss[i];
+    if (seite(p, q, c) * seite(p, q, d) < 0 && seite(c, d, p) * seite(c, d, q) < 0) return true;
+  }
+  return false;
+}
+export const hatOrt = h => Number.isFinite(h?.lat);
+
+export function nahe(stadt, p, n = 5, max = 3000) {
+  return Object.entries(stadt.halte).filter(([, h]) => hatOrt(h))
+    .map(([id, h]) => ({ id, h, m: meter(p, h) })).filter(x => x.m <= max).sort((a, b) => a.m - b.m)
+    .map(x => ({ ...x, drueben: ueberFluss(stadt.fluss, p, x.h) })).slice(0, n);
+}
+
+/** Wochentag, Uhrzeit und Feiertag in der Zeitzone der Stadt. */
+export function uhr(stadt, d = new Date()) {
+  const t = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: stadt.zeitzone, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(d).map(p => [p.type, p.value]));
+  const frei = stadt.feiertage.includes(t.month + '-' + t.day);
+  return { min: +t.hour * 60 + +t.minute, tag: frei ? 'holiday' : t.weekday === 'Sat' ? 'sat' : t.weekday === 'Sun' ? 'sun' : 'weekday' };
+}
+
+/** Netz einmal aufbauen: Halte, dazu je Linie und Richtung eigene Knoten für "im Fahrzeug". */
+export function netz(stadt) {
+  const kanten = {}, add = (a, b, k) => (kanten[a] ??= []).push({ zu: b, ...k });
+  const dienst = [];
+  for (const [id, l] of Object.entries(stadt.linien)) if (l.art === 'bahn') {
+    const pos = l.halte.map(h => h[1]);
+    dienst.push({ id, linie: id, halte: l.halte.map(h => h[0]), pos, min: pos.slice(1).map((p, i) => Math.abs(p - pos[i]) * l.min) });
+  }
+  for (const f of stadt.fahrten) dienst.push(f);
+  for (const s of dienst) {
+    const ab = [0]; s.min.forEach(m => ab.push(ab.at(-1) + m)); s.ab = ab;
+    for (const r of [1, -1]) {
+      if (s.plan && !Object.values(s.plan).some(p => p[r])) continue;
+      s.halte.forEach((h, i) => {
+        const k = `${s.id}#${r}#${i}`, j = i + r;
+        if (j >= 0 && j < s.halte.length) {
+          add('h:' + h, k, { art: 'ein', s, r, i });
+          add(k, `${s.id}#${r}#${j}`, { art: 'fahrt', min: Math.abs(ab[j] - ab[i]), s, r, i, j });
+        }
+        if (i - r >= 0 && i - r < s.halte.length) add(k, 'h:' + h, { art: 'aus' });
+      });
+    }
+  }
+  for (const [a, b, m] of stadt.wege) { add('h:' + a, 'h:' + b, { art: 'fuss', min: m }); add('h:' + b, 'h:' + a, { art: 'fuss', min: m }); }
+  return { stadt, kanten, dienst };
+}
+
+function einstieg(stadt, e, zeit, wann) {
+  if (!e.s.plan) {
+    const [a, b] = stadt.bahnbetrieb;
+    if (!wann.egal && (zeit < a || zeit > b)) return null;
+    return { warten: stadt.linien[e.s.linie].warten };
+  }
+  const p = e.s.plan[wann.tag]?.[e.r];
+  if (!p) return null;
+  const halb = p.t / 2;
+  if (wann.egal || !p.f) return { warten: halb, unsicher: !!p.u || !p.f };
+  const ver = e.r === 1 ? e.s.ab[e.i] : e.s.ab.at(-1) - e.s.ab[e.i];
+  for (const [a0, b0] of p.f) {
+    const a = a0 + ver, b = b0 + ver;
+    if (zeit > b) continue;
+    const w = Math.max(0, a - zeit);
+    if (w > 45) return null;
+    return { warten: w + Math.min(halb, b - Math.max(zeit, a)), unsicher: !!p.u, letzte: b, geschaetzt: ver > 0 };
+  }
+  return null;
+}
+
+/** Ziel oder Start auflösen: "ziel:watpho", "r_siam" oder { lat, lon, name }. */
+export function ort(stadt, k) {
+  if (k && typeof k === 'object') return { name: k.name || 'Dein Standort', lat: k.lat, lon: k.lon, punkt: true };
+  if (k?.startsWith('ziel:')) { const z = stadt.ziele.find(z => z.id === k.slice(5)); return z && { name: z.name, key: k, zugang: z.zugang }; }
+  const h = stadt.halte[k];
+  return h && { name: h.name, key: k, lat: h.lat, lon: h.lon, halt: k, zugang: [[k, 0]] };
+}
+function zugang(stadt, o) {
+  if (o.zugang) return o.zugang;
+  const alle = nahe(stadt, o, 60, 6000).filter(x => !x.drueben);
+  const l = alle.filter(x => x.m <= 1800);
+  return (l.length >= 2 ? l : alle.slice(0, 3)).map(x => [x.id, gehMin(x.m)]);
+}
+
+function suche(n, von, nach, wann, ohne) {
+  const st = n.stadt, zielMin = new Map(zugang(st, nach).map(([h, m]) => ['h:' + h, m]));
+  const offen = [], best = new Map(); let ende = null;
+  const push = x => { if ((best.get(x.k) ?? Infinity) <= x.kosten) return; best.set(x.k, x.kosten); offen.push(x); };
+  const gehKosten = m => m * 1.5;
+  const fertig = (x, m, direkt) => { const kosten = x.kosten + gehKosten(m); if (!ende || kosten < ende.kosten) ende = { ...x, kosten, zeit: x.zeit + m, letzter: m, direkt }; };
+  const start = { zeit: 0, kosten: 0, weg: [], fahrten: 0 };
+  for (const [h, m] of zugang(st, von)) push({ ...start, k: 'h:' + h, zeit: m, kosten: gehKosten(m), erster: m, ab: h });
+  if (hatOrt(von) && hatOrt(nach)) {
+    const m = meter(von, nach);
+    if (m < 2500 && !ueberFluss(st.fluss, von, nach)) fertig({ ...start, erster: 0, ab: null }, gehMin(m), true);
+  }
+  while (offen.length) {
+    let b = 0; for (let i = 1; i < offen.length; i++) if (offen[i].kosten < offen[b].kosten) b = i;
+    const x = offen.splice(b, 1)[0];
+    if (ende && x.kosten >= ende.kosten) break;
+    if (x.kosten > best.get(x.k)) continue;
+    if (zielMin.has(x.k)) fertig(x, zielMin.get(x.k));
+    for (const e of n.kanten[x.k] || []) {
+      if (e.s && ohne.has(e.s.linie)) continue;
+      let min = e.min || 0, kosten = min, info = null;
+      if (e.art === 'fuss') kosten = gehKosten(min);
+      if (e.art === 'aus' && x.weg.at(-1)?.art !== 'fahrt') continue;
+      if (e.art === 'ein') {
+        info = einstieg(st, e, wann.min + x.zeit, wann); if (!info) continue;
+        const um = x.weg.at(-1)?.art === 'aus' ? 3 : 0; // Bahnsteig oder Steg wechseln
+        min = info.warten + um; kosten = min + (x.fahrten ? 6 : 0) + (info.unsicher ? 8 : 0);
+      }
+      push({ ...x, k: e.zu, zeit: x.zeit + min, kosten: x.kosten + kosten, fahrten: x.fahrten + (e.art === 'ein' ? 1 : 0), weg: [...x.weg, { ...e, von: x.k, min, info }] });
+    }
+  }
+  return ende && aufbereiten(st, ende, von, nach, wann);
+}
+
+function aufbereiten(st, x, von, nach, wann) {
+  const S = [], H = id => ({ ...st.halte[id], id });
+  const fuss = (zu, min) => { const l = S.at(-1); if (l?.art === 'fuss') { l.min += min; l.nach = zu; } else if (min > 0) S.push({ art: 'fuss', nach: zu, min }); };
+  const ziel = { name: nach.name, lat: nach.lat, lon: nach.lon };
+  if (x.ab && x.erster) fuss(H(x.ab), x.erster);
+  for (const e of x.weg) {
+    if (e.art === 'fuss') fuss(H(e.zu.slice(2)), e.min);
+    if (e.art === 'ein') {
+      const l = st.linien[e.s.linie], v = S.at(-1);
+      // Gleiche Linie, gleiche Richtung, gleicher Halt: sitzen bleiben
+      if (v?.art === 'fahrt' && v.linie === e.s.linie && v.r === e.r && v.dienst !== e.s.id) { v.dienst = e.s.id; v.min += e.min; v.unsicher ||= e.info.unsicher; v.richtung = richtung(st, l, e); continue; }
+      S.push({ art: 'fahrt', linie: e.s.linie, name: l.name, farbe: l.farbe, erkennen: l.erkennen, verkehr: l.art, dienst: e.s.id, r: e.r, von: H(e.s.halte[e.i]), min: 0, warten: e.min, pos: [e.s.pos?.[e.i] ?? e.i], ids: [e.s.halte[e.i]], richtung: richtung(st, l, e), ...e.info });
+    }
+    if (e.art === 'fahrt') { const v = S.at(-1); v.min += e.min; v.nach = H(e.s.halte[e.j]); v.pos.push(e.s.pos?.[e.j] ?? e.j); v.ids.push(v.nach.id); }
+  }
+  if (x.letzter || !S.length) fuss(ziel, x.letzter || 1);
+  // Übersprungene Nummern zählen im Tarif, aber nicht als Halt
+  for (const s of S) if (s.art === 'fahrt') s.stationen = s.verkehr === 'bahn' ? Math.abs(s.pos.at(-1) - s.pos[0]) : null;
+  const fahrten = S.filter(s => s.art === 'fahrt');
+  return { schritte: S, min: x.zeit, fuss: S.filter(s => s.art === 'fuss').reduce((a, s) => a + s.min, 0), umstiege: Math.max(0, fahrten.length - 1), kosten: x.kosten, preis: preis(st, S), von, nach, egal: !!wann.egal, linien: fahrten.map(s => s.linie), unsicher: fahrten.some(s => s.unsicher) };
+}
+function richtung(st, l, e) {
+  if (l.richtung) return l.richtung[e.r === 1 ? 0 : 1];
+  return st.halte[e.r === 1 ? e.s.halte.at(-1) : e.s.halte[0]].name;
+}
+
+const stufe = (t, n) => n ? t[Math.min(n, t.length) - 1] : 0;
+function einzel(st, t, abschnitte) {
+  const a = abschnitte[0], b = abschnitte.at(-1), ca = !!t.ca, fest = p => ({ von: p, bis: p, ca });
+  const n = abschnitte.reduce((x, s) => x + s.stationen, 0);
+  if (t.typ === 'fest') return fest(t.preis);
+  if (t.typ === 'spanne') return { von: t.von, bis: t.bis, ca };
+  if (t.typ === 'stationen') return fest(stufe(t.tabelle, n));
+  if (t.typ === 'zonen') {
+    let k = 0, aus = 0;
+    for (const s of abschnitte) for (let i = 1; i < s.pos.length; i++) {
+      const [u, o] = st.linien[s.linie].kern, w = Math.abs(s.pos[i] - s.pos[i - 1]);
+      if (Math.min(s.pos[i], s.pos[i - 1]) >= u && Math.max(s.pos[i], s.pos[i - 1]) <= o) k += w; else aus += w;
+    }
+    return fest(Math.min(t.deckel, stufe(t.kern, k) + stufe(t.aussen, aus)));
+  }
+  if (t.typ === 'abschnitte') { const p = [a.pos[0], b.pos.at(-1)], g = t.grenze; return fest(Math.max(...p) <= g ? t.vor : Math.min(...p) >= g ? t.nach : t.ganz); }
+  if (t.typ === 'paar') { const p = t.paare[[a.von.id, b.nach.id].sort().join('|')]; return p == null ? { offen: true } : fest(p); }
+  return { offen: true };
+}
+/** Preis je Schritt eintragen und Summe pro Person bilden. */
+export function preis(st, schritte) {
+  const gruppen = []; let vor = null;
+  for (const s of schritte) {
+    if (s.art !== 'fahrt') { vor = null; continue; }
+    const t = st.linien[s.linie].tarif;
+    if (vor && vor.t === t && s.verkehr === 'bahn') vor.s.push(s); else gruppen.push(vor = { t, s: [s] });
+    s.tarif = t;
+  }
+  const sum = { von: 0, bis: 0, ca: false, offen: false };
+  gruppen.forEach((g, i) => {
+    const t = st.tarife[g.t], p = einzel(st, t, g.s);
+    const nb = gruppen[i - 1], v = nb && (t.verbund?.mit === nb.t ? t.verbund : st.tarife[nb.t].verbund?.mit === g.t ? st.tarife[nb.t].verbund : null);
+    if (v && schritte.indexOf(g.s[0]) === schritte.indexOf(nb.s.at(-1)) + 1 && !p.offen) { p.von -= v.abzug; p.bis -= v.abzug; p.ca = true; }
+    g.s[0].preis = p; g.s.slice(1).forEach(s => { s.preis = { drin: true }; });
+    if (p.offen) sum.offen = true; else { sum.von += p.von; sum.bis += p.bis; sum.ca ||= p.ca; }
+  });
+  return sum;
+}
+
+/** Bis zu vier verschiedene Routen, beste zuerst. Fährt gerade nichts, wird ohne Uhrzeit gesucht. */
+export function routen(n, von, nach, wann) {
+  const alle = [], da = new Set();
+  const nimm = r => { if (!r) return; const k = r.schritte.map(s => s.art === 'fahrt' ? s.linie + s.r + s.von.id + s.nach.id : 'f').join(); if (!da.has(k)) { da.add(k); alle.push(r); } };
+  nimm(suche(n, von, nach, wann, new Set()));
+  if (!alle.length) return wann.egal ? [] : routen(n, von, nach, { ...wann, tag: 'weekday', egal: true });
+  for (const l of new Set(alle[0].linien)) nimm(suche(n, von, nach, wann, new Set([l])));
+  if (alle[0].linien.length > 1) nimm(suche(n, von, nach, wann, new Set(alle[0].linien)));
+  if (alle[1]) nimm(suche(n, von, nach, wann, new Set([alle[0].linien[0], alle[1].linien[0]].filter(Boolean))));
+  return alle.sort((a, b) => a.kosten - b.kosten).filter(r => r.min <= alle[0].min * 2.2 + 15).slice(0, 4);
+}

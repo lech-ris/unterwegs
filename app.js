@@ -1,0 +1,329 @@
+import { meter, peilung, hatOrt, nahe, uhr, netz, ort, routen } from './route.js';
+
+const $ = i => document.getElementById(i), K = 'unterwegs:';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lies = (k, d) => { try { return JSON.parse(localStorage.getItem(K + k)) ?? d; } catch { return d; } };
+const merke = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); } catch { toast('Speichern nicht möglich'); } };
+let tT; const toast = t => { $('toast').textContent = t; $('toast').classList.remove('hide'); clearTimeout(tT); tT = setTimeout(() => $('toast').classList.add('hide'), 2600); };
+
+let stadt, N, staedte = [], pos = null, gpsFehler = '', norden = null;
+let ziel = null, start = null, wann = null, liste = [], wahl = 0, schritt = 0, suchFuer = 'ziel', ansicht = 'vStart';
+const personen = () => lies('personen', 4);
+const sk = k => stadt.id + ':' + k; // je Stadt eigene Merkliste
+
+/* Zahlen */
+const m = x => x < 950 ? Math.max(10, Math.round(x / 10) * 10) + ' m' : (x / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' km';
+const minuten = x => 'ca. ' + (x < 10 ? Math.max(1, Math.round(x)) : Math.ceil(x / 5) * 5) + ' Min.';
+const hhmm = x => String(Math.floor(x / 60) % 24).padStart(2, '0') + ':' + String(Math.round(x) % 60).padStart(2, '0');
+function geld(p, n = 1) {
+  if (!p || p.drin) return '';
+  const w = stadt.waehrung.zeichen, z = x => (x * n).toLocaleString('de-DE');
+  if (p.offen && !p.bis) return 'Preis vor Ort';
+  if (!p.bis) return 'kostenlos';
+  return (p.offen ? 'ab ' : p.ca ? 'ca. ' : '') + (p.von === p.bis ? z(p.bis) : z(p.von) + ' bis ' + z(p.bis)) + ' ' + w;
+}
+const euro = b => { const k = lies('kurs:' + stadt.waehrung.code, null); return k && b ? ' · ' + (b / k.rate).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €' : ''; };
+const farben = h => [...new Set(Object.values(stadt.linien).filter(l => l.art === 'bahn' && l.halte.some(x => x[0] === h.id)).map(l => l.farbe))];
+const haltName = h => (h.art === 'boot' ? 'Anleger ' : h.art === 'bahn' ? 'Station ' : '') + h.name;
+const himmel = g => ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'][Math.round(g / 45) % 8];
+/* Pfeil: mit Kompass in echter Richtung, sonst mit Norden oben und Himmelsrichtung als Text */
+const pfeil = g => `<button class="pfeil" data-kompass aria-label="Richtung ${himmel(g)}"><svg viewBox="0 0 24 24" style="transform:rotate(${norden == null ? g : g - norden}deg)"><path d="M12 2l7 19-7-4-7 4z"/></svg><small>${norden == null ? himmel(g) : ''}</small></button>`;
+
+/* Ansichten */
+function zeige(v) {
+  ansicht = v;
+  for (const e of document.querySelectorAll('main')) e.classList.toggle('hide', e.id !== v);
+  for (const b of $('fuss').children) b.classList.toggle('an', b.dataset.v === v);
+  $('zurueck').classList.toggle('hide', v === 'vStart');
+  $('titel').textContent = v === 'vRoute' ? ziel.name : v === 'vSuche' ? (suchFuer === 'start' ? 'Start wählen' : suchFuer === 'hotel' ? 'Halt beim Hotel' : 'Wohin?') : stadt.name;
+  scrollTo(0, 0);
+  if (v === 'vStart') zeichneStart(); if (v === 'vKarte') zeichneKarte(); if (v === 'vPlan') zeichnePlan(); if (v === 'vMehr') zeichneMehr();
+}
+const geh = (v, neu = true) => { if (neu && v !== ansicht) history.pushState({ v }, ''); zeige(v); };
+addEventListener('popstate', e => zeige(e.state?.v === 'vRoute' && !ziel ? 'vStart' : e.state?.v || 'vStart'));
+$('zurueck').onclick = () => history.state?.v ? history.back() : zeige('vStart');
+$('fuss').onclick = e => { const v = e.target.dataset.v; if (v) geh(v); };
+
+/* Standort: läuft, solange die App sichtbar ist. Bleibt im Arbeitsspeicher. */
+let wache = null, letzteRechnung = null;
+function gpsAn() {
+  if (wache != null) return;
+  if (!navigator.geolocation || !isSecureContext) { gpsFehler = 'Dieser Browser gibt keinen Standort frei.'; return zeichneHier(); }
+  wache = navigator.geolocation.watchPosition(p => {
+    gpsFehler = ''; pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: p.timestamp };
+    neuePosition();
+  }, f => {
+    if (f.code === 1) { gpsAus(); gpsFehler = 'Standort ist nicht freigegeben. Bitte in den Browser-Einstellungen für diese Seite erlauben, dann hier tippen.'; }
+    else gpsFehler = 'Noch kein GPS-Empfang. Im Freien geht es schneller.';
+    zeichneHier();
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+}
+function gpsAus() { if (wache != null) navigator.geolocation.clearWatch(wache); wache = null; }
+document.addEventListener('visibilitychange', () => { if (document.hidden) gpsAus(); else if (stadt) { gpsAn(); zeichneHier(); } });
+setInterval(() => { if (stadt && !document.hidden) zeichneHier(); }, 15000);
+function neuePosition() {
+  if (ansicht === 'vStart') zeichneStart();
+  if (ansicht === 'vRoute') {
+    // Vor dem ersten Schritt neu rechnen, sobald man sich deutlich bewegt hat. Danach bleibt die Route stehen.
+    if (!start && !schritt && (!letzteRechnung || meter(letzteRechnung, pos) > 150)) rechne(); else zeichneRoute();
+  }
+  if (ansicht === 'vKarte') ichAufKarte();
+}
+const weitWeg = () => pos && meter(pos, { lat: stadt.mitte[0], lon: stadt.mitte[1] }) > 60000;
+
+let kompassAn = false;
+async function kompass(tipp) {
+  if (kompassAn) return;
+  const D = window.DeviceOrientationEvent; if (!D) return;
+  if (D.requestPermission) { if (!tipp) return; try { if (await D.requestPermission() !== 'granted') return toast('Kompass nicht freigegeben'); } catch { return; } }
+  kompassAn = true; let zuletzt = 0;
+  const h = e => {
+    const w = e.webkitCompassHeading ?? (e.absolute && e.alpha != null ? 360 - e.alpha : null);
+    if (w == null) return;
+    norden = (w + (screen.orientation?.angle || 0)) % 360;
+    if (Date.now() - zuletzt > 250) { zuletzt = Date.now(); if (ansicht === 'vStart') zeichneHier(); if (ansicht === 'vRoute') zeichneRoute(); }
+  };
+  addEventListener('ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation', h);
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-kompass]')) { e.stopPropagation(); kompass(true); } }, true);
+
+/* Start */
+function zeichneStart() { zeichneHier(); zeichneZiele(); zeichneNahe(); }
+function zeichneHier() {
+  if (!stadt || ansicht !== 'vStart') return;
+  const box = $('hier');
+  if (!pos) { box.innerHTML = gpsFehler ? `<div class="warn">${esc(gpsFehler)}</div><div class="zeile"><button data-gps>Erneut versuchen</button></div>` : '<div class="mut">Standort wird bestimmt …</div><strong>Moment</strong>'; return; }
+  if (weitWeg()) { box.innerHTML = `<div class="mut">Du bist gerade nicht in ${esc(stadt.name)}.</div><strong>Routen kannst du trotzdem planen</strong>`; return; }
+  const n = nahe(stadt, pos, 12, 8000).find(x => !x.drueben), alt = (Date.now() - pos.t) / 1000;
+  const stand = alt < 20 ? 'gerade eben' : alt < 90 ? 'vor 1 Min.' : `vor ${Math.round(alt / 60)} Min.`;
+  box.innerHTML = `<div class="neben"><div><div class="mut">Du bist hier (± ${m(pos.acc)}, ${stand})</div>${n ? `<strong>${esc(n.h.name)}</strong><div class="mut">${n.h.art === 'boot' ? 'Bootsanleger' : 'Bahnstation'}, ${m(n.m)} Luftlinie</div>` : '<strong>Kein Halt in der Nähe</strong>'}</div>${n ? pfeil(peilung(pos, n.h)) : ''}</div>${pos.acc > 200 ? '<div class="warn">Standort ist noch ungenau.</div>' : ''}`;
+}
+$('hier').onclick = e => { if (e.target.closest('[data-gps]')) { gpsAus(); gpsFehler = ''; gpsAn(); zeichneHier(); } };
+function zeichneZiele() {
+  const eigene = lies(sk('oft'), {}), oft = Object.entries(eigene).filter(([k, v]) => v > 1 && ort(stadt, k)).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  const l = [...new Set([...oft, ...stadt.schnellziele])].slice(0, 5);
+  $('ziele').innerHTML = `<button data-hotel>Hotel${lies(sk('hotel'), null) ? '' : '<div class="mut">festlegen</div>'}</button>` + l.map(k => `<button data-ziel="${esc(k)}">${esc(ort(stadt, k).name.replace(' BKK', ''))}</button>`).join('');
+}
+function zeichneNahe() {
+  const l = pos && !weitWeg() ? nahe(stadt, pos, 6, 5000) : [];
+  $('nahe').innerHTML = l.map(x => `<button class="liste" data-halt="${x.id}"><span><b>${farben({ id: x.id }).map(f => `<i class="punkt" style="background:${f}"></i>`).join('')}${esc(x.h.name)}</b><span class="mut">${x.h.art === 'boot' ? 'Boot' : 'Bahn'}${x.drueben ? ', anderes Flussufer' : ''}</span></span><span class="mut r">${m(x.m)}</span></button>`).join('') || '<p class="mut">Erscheint, sobald dein Standort da ist.</p>';
+}
+$('nahe').onclick = e => { const b = e.target.closest('[data-halt]'); if (b) { geh('vKarte'); haltKarte(b.dataset.halt, true); } };
+$('wohin').onclick = () => sucheAuf('ziel');
+$('ziele').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.ziel) return los(b.dataset.ziel);
+  const h = lies(sk('hotel'), null); if (h) los(h); else hotelWahl();
+};
+function hotelWahl() {
+  geh('vMehr'); $('hotelBox').scrollIntoView({ block: 'center' });
+}
+
+/* Suche */
+const glatt = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+function sucheAuf(f) { suchFuer = f; $('q').value = ''; geh('vSuche'); zeichneTreffer(); $('q').focus(); }
+function zeichneTreffer() {
+  const q = glatt($('q').value);
+  const alle = [...stadt.ziele.map(z => ({ k: 'ziel:' + z.id, n: z.name, i: z.info, a: z.alias })), ...Object.entries(stadt.halte).map(([k, h]) => ({ k, n: h.name, i: (h.art === 'boot' ? 'Bootsanleger ' : 'Bahnstation ') + h.code, a: h.code + ' ' + (h.thai || '') }))];
+  const wert = x => { const n = glatt(x.n); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : glatt(x.a + x.i).includes(q) ? 2 : 9; };
+  const zuletzt = lies(sk('zuletzt'), []);
+  const l = q ? alle.map(x => ({ ...x, w: wert(x) })).filter(x => x.w < 9).sort((a, b) => a.w - b.w).slice(0, 12) : [...new Set([...zuletzt, ...stadt.ziele.map(z => 'ziel:' + z.id)])].map(k => alle.find(x => x.k === k)).filter(Boolean);
+  const vor = suchFuer === 'start' ? '<button class="liste" data-k="hier"><b>Mein Standort</b></button>' : '';
+  $('treffer').innerHTML = '<div style="height:8px"></div>' + vor + (l.map(x => `<button class="liste" data-k="${esc(x.k)}"><span><b>${esc(x.n)}</b><span class="mut">${esc(x.i)}</span></span></button>`).join('') || '<p class="mut">Kein Treffer. Hotels und Adressen kennt die App nicht. Suche die nächste Station oder ein bekanntes Ziel.</p>');
+}
+$('q').oninput = zeichneTreffer;
+$('q').onkeydown = e => { if (e.key === 'Enter' && $('q').value.trim()) $('treffer').querySelector('[data-k]')?.click(); };
+$('treffer').onclick = e => {
+  const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
+  if (suchFuer === 'hotel') { merke(sk('hotel'), { halt: k }); toast('Hotel gespeichert'); history.replaceState({ v: 'vStart' }, ''); return zeige('vStart'); }
+  if (suchFuer === 'start') { start = k === 'hier' ? null : ort(stadt, k); schritt = 0; history.replaceState({ v: 'vRoute' }, ''); rechne(); return zeige('vRoute'); }
+  los(k);
+};
+
+/* Route */
+function los(k) {
+  const o = k?.halt ? { ...ort(stadt, k.halt), name: 'Hotel' } : ort(stadt, k); if (!o) return;
+  ziel = o; schritt = 0; wahl = 0; wann = null; start = null; letzteRechnung = null; $('varianten').classList.add('hide');
+  if (o.key && !k.halt) {
+    const z = lies(sk('oft'), {}); z[o.key] = (z[o.key] || 0) + 1; merke(sk('oft'), z);
+    merke(sk('zuletzt'), [o.key, ...lies(sk('zuletzt'), []).filter(x => x !== o.key)].slice(0, 5));
+  }
+  rechne(); geh('vRoute');
+}
+const abfahrt = () => wann || uhr(stadt);
+function rechne() {
+  const von = start || (pos && !weitWeg() ? { name: 'Dein Standort', lat: pos.lat, lon: pos.lon, punkt: true } : null);
+  letzteRechnung = !start && pos ? { ...pos } : null; wahl = 0;
+  liste = von ? routen(N, von, ziel, abfahrt()) : [];
+  zeichneRoute(); if (!$('varianten').classList.contains('hide')) zeichneVarianten();
+}
+function zeichneRoute() {
+  const w = abfahrt(), r = liste[wahl], box = $('route');
+  $('zeit').value = hhmm(w.min); $('tag').value = w.tag;
+  $('startWahl').textContent = 'Start: ' + (start ? start.name : pos && !weitWeg() ? 'Mein Standort' : 'bitte wählen');
+  $('andere').disabled = liste.length < 2; $('andere').textContent = liste.length > 1 ? `Andere Route (${liste.length - 1})` : 'Keine andere Route';
+  $('teilen').disabled = !r;
+  $('maps').parentElement.classList.toggle('hide', !r);
+  if (!r) {
+    box.innerHTML = `<div class="karte"><strong>${start || (pos && !weitWeg()) ? 'Keine Verbindung gefunden' : 'Von wo startest du?'}</strong><p class="mut">${start || (pos && !weitWeg()) ? 'Im gespeicherten Netz gibt es dafür keinen Weg.' : weitWeg() ? `Du bist nicht in ${esc(stadt.name)}. Wähle einen Start zum Planen.` : 'Dein Standort ist noch nicht da. Du kannst auch eine Station wählen.'}</p><div class="zeile"><button data-start>Start wählen</button></div></div>`; return;
+  }
+  const n = personen(), p = r.preis, sum = p.bis && n > 1 ? `${n} Personen ${geld(p, n)}` : '';
+  let h = `<div class="karte neben"><div><div class="gross">${geld(p)}</div><div class="mut">${p.bis ? 'pro Person' + euro(p.bis) : ''}${sum ? '<br>' + sum : ''}${p.offen && p.bis ? '<br>plus Preis vor Ort' : ''}</div></div><div style="text-align:right"><div class="gross">${minuten(r.min)}</div><div class="mut">${r.umstiege ? r.umstiege + (r.umstiege > 1 ? ' Umstiege' : ' Umstieg') : 'ohne Umstieg'}</div></div></div>`;
+  if (r.egal) h = '<p class="warn">Um diese Zeit fährt laut Plan nichts Passendes. So geht es zu normalen Zeiten:</p>' + h;
+  r.schritte.forEach((s, i) => {
+    const an = i === schritt, z = s.nach, live = an && !start && pos && hatOrt(z) ? meter(pos, z) : null;
+    const nr = `<span class="n" style="${s.art === 'fahrt' ? 'background:' + s.farbe : ''}">${i + 1}</span>`;
+    let t;
+    if (s.art === 'fuss') t = `<div><strong>Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}</strong><span class="mut">${live != null ? m(live) + ' Luftlinie, ' : ''}${minuten(s.min)}</span></div>${live != null && live > 40 ? pfeil(peilung(pos, z)) : ''}`;
+    else {
+      const letzte = s.verkehr === 'boot' && s.letzte && !r.egal ? `Letzte Abfahrt hier laut Plan ca. ${hhmm(s.letzte)}. ` : '';
+      t = `<div><span class="mut">${esc(s.name)}${s.erkennen ? ' · ' + esc(s.erkennen) : ''}</span><strong>Richtung ${esc(s.richtung)}</strong><p>Einsteigen: ${esc(s.von.name)}<br>Aussteigen: <b>${esc(s.nach.name)}</b>${s.stationen ? ` (${s.stationen === 1 ? '1 Station' : s.stationen + ' Stationen'})` : ''}</p>
+      <span class="mut">${minuten(s.min)} Fahrt, ${s.preis?.drin ? 'im Preis enthalten' : geld(s.preis)}. ${letzte}</span>${live != null ? `<p class="live">Noch ${m(live)} Luftlinie bis zum Ausstieg${live < 700 ? ', gleich aussteigen' : ''}</p>` : ''}${s.unsicher ? '<p class="warn">Fahrzeiten nicht bestätigt. Am Anleger fragen.</p>' : ''}</div>`;
+    }
+    h += `<div class="karte schritt ${i < schritt ? 'fertig' : ''}" ${an ? `style="border:2px solid ${s.farbe || '#8a929a'}"` : ''}>${nr}${t}</div>`;
+    if (an) h += `<div class="zeile">${i ? '<button data-schritt="-1">Zurück</button>' : ''}<button data-schritt="1">${i === r.schritte.length - 1 ? 'Angekommen' : 'Erledigt, weiter'}</button></div>`;
+  });
+  const bahnSpaet = r.schritte.some(s => s.verkehr === 'bahn') && (w.min >= 1380 || w.min < 360);
+  h += `<p class="mut">${bahnSpaet ? 'Letzte oder erste Bahn an der Station prüfen. ' : ''}Zeiten geschätzt, kein Live-Fahrplan. Preise Stand ${new Date(stadt.stand).toLocaleDateString('de-DE')}.${w.tag === 'holiday' ? ' Heute ist Feiertag, Boote können anders fahren.' : ''}</p>`;
+  if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
+  const f = r.schritte.slice(schritt).find(s => s.art === 'fuss'), z = f && (hatOrt(f.nach) ? f.nach.lat + ',' + f.nach.lon : f.nach.name + ', ' + stadt.name);
+  $('maps').parentElement.classList.toggle('hide', !f);
+  if (f) $('maps').href = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + encodeURIComponent(z);
+}
+$('route').onclick = e => {
+  if (e.target.closest('[data-start]')) return sucheAuf('start');
+  const s = e.target.closest('[data-schritt]'); if (!s) return;
+  schritt += +s.dataset.schritt;
+  if (schritt >= liste[wahl].schritte.length) { toast('Angekommen'); schritt = 0; return zeige('vStart'); }
+  zeichneRoute();
+};
+function zeichneVarianten() {
+  $('varianten').innerHTML = liste.map((r, i) => `<button class="liste" data-i="${i}" ${i === wahl ? 'style="border-color:var(--acc)"' : ''}><span><b>${r.linien.map(l => `<i class="punkt" style="background:${stadt.linien[l].farbe}"></i>${esc(stadt.linien[l].name)}`).join('<br>') || 'Zu Fuß'}</b></span><span class="r"><b>${geld(r.preis)}</b><span class="mut">${minuten(r.min)}</span></span></button>`).join('');
+}
+$('andere').onclick = () => { $('varianten').classList.toggle('hide'); zeichneVarianten(); };
+$('varianten').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { wahl = +b.dataset.i; schritt = 0; zeichneRoute(); $('varianten').classList.add('hide'); scrollTo({ top: 0, behavior: 'smooth' }); } };
+$('startWahl').onclick = () => sucheAuf('start');
+const zeitNeu = () => { const [a, b] = $('zeit').value.split(':').map(Number); if (Number.isFinite(a)) { wann = { min: a * 60 + b, tag: $('tag').value }; schritt = 0; rechne(); } };
+$('zeit').onchange = zeitNeu; $('tag').onchange = zeitNeu;
+$('jetzt').onclick = () => { wann = null; schritt = 0; rechne(); };
+async function teile(text, url) {
+  try { if (navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(text + (url ? '\n' + url : '')); toast('Kopiert'); } } catch (e) { if (e.name !== 'AbortError') toast('Teilen nicht möglich'); }
+}
+const adresse = q => location.origin + location.pathname + q;
+$('teilen').onclick = () => {
+  const r = liste[wahl]; // Koordinaten von Standort oder Hotel gehen nie in den geteilten Text
+  const t = r.schritte.map((s, i) => `${i + 1}. ` + (s.art === 'fuss' ? `Zu Fuß: ${s.nach.name}` : `${s.name}, Richtung ${s.richtung}: ${s.von.name} bis ${s.nach.name}`)).join('\n');
+  teile(`${ziel.name}: ${geld(r.preis)} pro Person, ${minuten(r.min)}\n${t}`, ziel.key ? adresse(`?stadt=${stadt.id}&nach=${encodeURIComponent(ziel.key)}`) : undefined);
+};
+
+/* Karte: Mercator-ähnlich um die Stadtmitte, Einheiten in Metern */
+let sicht = null;
+const xy = p => { const c = Math.cos(stadt.mitte[0] * Math.PI / 180); return [(p.lon - stadt.mitte[1]) * 111320 * c, (stadt.mitte[0] - p.lat) * 111320]; };
+function zeichneKarte() {
+  const s = $('karte'), b = $('kBox').getBoundingClientRect();
+  if (!sicht) { const [x, y] = pos && !weitWeg() ? xy(pos) : [0, 0]; sicht = { x, y, mpp: pos && !weitWeg() ? 8 : 22 }; }
+  sicht.w = b.width; sicht.h = b.height; s.setAttribute('viewBox', `0 0 ${b.width} ${b.height}`);
+  $('kQuelle').innerHTML = `Lagedaten: <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">${esc(stadt.geodaten.text)}</a>, ${esc(stadt.geodaten.lizenz)}.`;
+  male();
+}
+function male() {
+  const P = p => { const [x, y] = xy(p); return [(x - sicht.x) / sicht.mpp + sicht.w / 2, (y - sicht.y) / sicht.mpp + sicht.h / 2]; };
+  const F = l => l.map(q => q.map(v => v.toFixed(1)).join(',')).join(' '), drin = ([x, y]) => x > -40 && y > -20 && x < sicht.w + 40 && y < sicht.h + 20;
+  let o = `<polyline points="${F((stadt.fluss || []).map(([lat, lon]) => P({ lat, lon })))}" fill="none" stroke="#24465a" stroke-width="${Math.max(6, 200 / sicht.mpp)}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  for (const l of Object.values(stadt.linien)) if (l.art === 'bahn') o += `<polyline points="${F(l.halte.map(h => stadt.halte[h[0]]).filter(hatOrt).map(P))}" fill="none" stroke="${l.farbe}" stroke-width="4" stroke-linejoin="round"/>`;
+  const text = [], belegt = [];
+  const reihen = Object.entries(stadt.halte).filter(([, h]) => hatOrt(h)).map(([id, h]) => ({ id, h, p: P(h) })).filter(x => drin(x.p));
+  for (const { id, h, p: [x, y] } of reihen) {
+    o += h.art === 'boot' ? `<rect data-halt="${id}" x="${x - 6}" y="${y - 6}" width="12" height="12" rx="2" fill="#5fc3d8" stroke="#141517" stroke-width="2"/>` : `<circle data-halt="${id}" cx="${x}" cy="${y}" r="6" fill="#eceef0" stroke="#141517" stroke-width="2"/>`;
+    const b = [x + 9, y - 9, x + 12 + h.name.length * 7, y + 9];
+    if (sicht.mpp < 14 && !belegt.some(c => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1])) { belegt.push(b); text.push(`<text x="${x + 10}" y="${y + 4}" font-size="13" fill="#eceef0" stroke="#181a1d" stroke-width="3" paint-order="stroke" data-halt="${id}">${esc(h.name)}</text>`); }
+  }
+  o += text.join('');
+  if (pos) { const [x, y] = P(pos); o += `<circle cx="${x}" cy="${y}" r="${Math.min(400, Math.max(12, pos.acc / sicht.mpp))}" fill="#3b82f633"/><circle cx="${x}" cy="${y}" r="8" fill="#3b82f6" stroke="#fff" stroke-width="3"/>`; }
+  $('karte').innerHTML = o;
+}
+const ichAufKarte = () => sicht && male();
+function zoom(f, cx = sicht.w / 2, cy = sicht.h / 2) {
+  const n = Math.min(120, Math.max(1.5, sicht.mpp / f)), d = sicht.mpp - n;
+  sicht.x += (cx - sicht.w / 2) * d; sicht.y += (cy - sicht.h / 2) * d; sicht.mpp = n; male();
+}
+const finger = new Map(); let gezogen = 0;
+$('karte').onpointerdown = e => { $('karte').setPointerCapture(e.pointerId); finger.set(e.pointerId, [e.offsetX, e.offsetY]); if (finger.size === 1) gezogen = 0; };
+$('karte').onpointermove = e => {
+  const a = finger.get(e.pointerId); if (!a) return;
+  const n = [e.offsetX, e.offsetY], g = [...finger].find(([i]) => i !== e.pointerId)?.[1];
+  gezogen += Math.hypot(n[0] - a[0], n[1] - a[1]);
+  if (g) { gezogen = 99; const v = Math.hypot(a[0] - g[0], a[1] - g[1]), w = Math.hypot(n[0] - g[0], n[1] - g[1]); if (v > 10 && w > 10) zoom(w / v, (n[0] + g[0]) / 2, (n[1] + g[1]) / 2); }
+  else if (gezogen > 6) { sicht.x -= (n[0] - a[0]) * sicht.mpp; sicht.y -= (n[1] - a[1]) * sicht.mpp; male(); }
+  finger.set(e.pointerId, n);
+};
+$('karte').onpointerup = $('karte').onpointercancel = e => {
+  finger.delete(e.pointerId);
+  if (e.type === 'pointerup' && gezogen <= 6) { // nächster Halt im Umkreis von 28 px
+    let best = null; for (const [id, h] of Object.entries(stadt.halte)) if (hatOrt(h)) { const [x, y] = xy(h), d = Math.hypot((x - sicht.x) / sicht.mpp + sicht.w / 2 - e.offsetX, (y - sicht.y) / sicht.mpp + sicht.h / 2 - e.offsetY); if (d < 28 && (!best || d < best.d)) best = { id, d }; }
+    if (best) haltKarte(best.id);
+  }
+};
+$('karte').onwheel = e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.offsetX, e.offsetY); };
+$('kKnopf').onclick = e => { const z = e.target.dataset.z; if (z == null) return; if (+z) return zoom(+z); if (!pos || weitWeg()) return toast('Kein Standort in ' + stadt.name); [sicht.x, sicht.y] = xy(pos); sicht.mpp = 6; male(); };
+function haltKarte(id, hin) {
+  const h = stadt.halte[id];
+  if (hin && hatOrt(h)) { [sicht.x, sicht.y] = xy(h); sicht.mpp = 5; male(); }
+  const L = Object.values(stadt.linien).filter(l => l.art === 'bahn' && l.halte.some(x => x[0] === id)).concat([...new Set(stadt.fahrten.filter(f => f.halte.includes(id)).map(f => f.linie))].map(l => stadt.linien[l]));
+  const Z = stadt.ziele.filter(z => z.zugang.some(a => a[0] === id));
+  $('kHalt').innerHTML = `<div class="karte"><b>${esc(h.name)}</b> <span class="mut">${esc(h.code)} ${esc(h.thai || '')}</span><div>${L.map(l => `<i class="punkt" style="background:${l.farbe}"></i>${esc(l.name)}`).join('<br>')}</div>${Z.length ? `<p class="mut">In der Nähe: ${Z.map(z => esc(z.name)).join(', ')}</p>` : ''}<div class="zeile"><button data-hin="${id}">Hierhin</button></div></div>`;
+}
+$('kHalt').onclick = e => { const b = e.target.closest('[data-hin]'); if (b) los(b.dataset.hin); };
+
+/* Fahrpläne */
+const STATUS = { primary: 'Mit Betreiber oder Behörde abgeglichen', indirect: 'Nur indirekt geprüft', mixed: 'Teilweise bestätigt', window: 'Nur Betriebsfenster bestätigt', unverified: 'Erste und letzte Fahrt nicht bestätigt' };
+const TAGE = { daily: 'täglich', weekday: 'Mo bis Fr', sat: 'Sa', sun: 'So', weekend: 'Sa, So, Feiertag', sunholiday: 'So, Feiertag' };
+const tarifText = t => t.typ === 'fest' ? geld({ von: t.preis, bis: t.preis, ca: t.ca }) : t.typ === 'spanne' ? geld({ von: t.von, bis: t.bis, ca: t.ca }) : t.typ === 'stationen' ? geld({ von: t.tabelle[0], bis: t.tabelle.at(-1), ca: t.ca }) : t.typ === 'zonen' ? geld({ von: t.kern[0], bis: t.deckel }) : t.typ === 'abschnitte' ? geld({ von: t.vor, bis: t.ganz }) : t.typ === 'paar' ? 'ab ' + geld({ von: Math.min(...Object.values(t.paare)), bis: Math.min(...Object.values(t.paare)) }) : 'Preis vor Ort';
+function zeichnePlan() {
+  $('vPlan').innerHTML = '<h2>Boote</h2><p class="mut">Zeiten gelten am Startanleger, nicht an deinem Halt.</p>' + Object.values(stadt.linien).filter(l => l.art === 'boot').map(l => `<details><summary><i class="punkt" style="background:${l.farbe}"></i><span style="flex:1">${esc(l.name)}</span><span class="mut">${tarifText(stadt.tarife[l.tarif])}</span></summary><div>${esc(l.erkennen)}</div><div class="${l.status === 'primary' ? 'mut' : 'warn'}">${STATUS[l.status] || 'Nicht bestätigt'}</div><table><tr><th>Strecke</th><th>Erste</th><th>Letzte</th></tr>${l.fahrten.map(f => `<tr><td>${esc(f.direction.replace(' ≈', ''))}<br><span class="mut">${TAGE[f.day] || f.day}, ${esc(f.rhythm)}</span>${f.window ? `<br><span class="mut">${esc(f.window)}</span>` : ''}</td><td>${esc(f.first)}</td><td>${esc(f.last)}</td></tr>`).join('')}</table><p class="mut">${esc(l.pruefung)} ${esc(l.hinweis)}</p><p class="mut">Quellen: ${l.quellen.map(i => `<a href="${esc(stadt.quellen[i].url)}" target="_blank" rel="noopener">${esc(stadt.quellen[i].name)}</a>`).join(', ')}</p></details>`).join('')
+    + '<h2>Bahnen</h2>' + Object.values(stadt.linien).filter(l => l.art === 'bahn').map(l => `<div class="karte neben"><span><i class="punkt" style="background:${l.farbe}"></i>${esc(l.name)}<br><span class="mut">${esc(l.richtung[1])} bis ${esc(l.richtung[0])}</span></span><span class="mut">${tarifText(stadt.tarife[l.tarif])}</span></div>`).join('') + '<p class="mut">Bahnen fahren etwa von 05:30 bis 24:00 Uhr alle paar Minuten. Die letzte Bahn hängt an der Station aus.</p>';
+}
+
+/* Mehr */
+function zeichneMehr() {
+  const h = lies(sk('hotel'), null), k = lies('kurs:' + stadt.waehrung.code, null);
+  $('vMehr').innerHTML = `
+  <h2>Personen</h2><div class="zeile"><button data-p="-1" aria-label="Weniger">−</button><div class="karte" style="text-align:center;margin:0" id="pZahl">${personen()}</div><button data-p="1" aria-label="Mehr">+</button></div>
+  <div id="hotelBox"><h2>Hotel</h2><p class="mut">${h ? (h.halt ? 'Gespeichert: bei ' + esc(ort(stadt, h.halt)?.name) : 'Gespeichert als Standort, nur auf diesem Handy.') : 'Am einfachsten direkt im Hotel antippen. Bleibt nur auf diesem Handy.'}</p><div class="zeile"><button data-h="hier">Ich bin im Hotel</button><button data-h="halt">Nächste Station wählen</button></div>${h ? '<div class="zeile"><button data-h="weg">Hotel entfernen</button></div>' : ''}</div>
+  <h2>Wechselkurs</h2><div class="zeile"><input id="kurs" inputmode="decimal" autocomplete="off" aria-label="${esc(stadt.waehrung.code)} für 1 Euro" placeholder="${esc(stadt.waehrung.code)} für 1 Euro" value="${k ? String(k.rate).replace('.', ',') : ''}"><button data-kurs>Tageskurs holen</button></div><p class="mut">${k ? esc(stadt.waehrung.code) + ' für 1 Euro, ' + (k.hand ? 'von Hand' : 'Tageskurs') + ' vom ' + new Date(k.am).toLocaleDateString('de-DE') : 'Ohne Kurs zeigt die App nur ' + esc(stadt.waehrung.code) + '.'}</p>
+  <h2>Weitergeben</h2><div class="zeile"><button data-app>App an Mitreisende schicken</button></div>
+  <h2>Auf den Startbildschirm</h2><p class="mut">Android, Chrome: Menü mit den drei Punkten, dann „App installieren“ oder „Zum Startbildschirm“.<br>iPhone, Safari: Teilen, dann „Zum Home-Bildschirm“.<br>Einmal mit Internet öffnen, bis oben „offline bereit“ steht.</p>
+  ${staedte.length > 1 ? `<h2>Stadt</h2><select id="stadtWahl">${staedte.map(s => `<option value="${esc(s.id)}" ${s.id === stadt.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
+  <h2>Gut zu wissen</h2><ul class="mut" style="padding-left:20px">${stadt.hinweise.map(x => `<li>${esc(x)}</li>`).join('')}<li>Dein Standort bleibt auf dem Handy. Erst „Google Maps öffnen“ führt zu Google.</li></ul>
+  <details><summary>Preisquellen</summary><table>${Object.values(stadt.tarife).filter(t => t.typ !== 'offen').map(t => `<tr><td>${esc(t.name)}</td><td>${tarifText(t)}</td><td>${t.quelle ? `<a href="${esc(t.quelle.url)}" target="_blank" rel="noopener">${esc(t.quelle.name)}</a>` : 'Richtwert, nicht beim Betreiber belegt'}</td></tr>`).join('')}</table></details>
+  <details><summary>Lagedaten und Lizenz</summary><p class="mut">${esc(stadt.geodaten.text)}, ${esc(stadt.geodaten.lizenz)}, Stand ${new Date(stadt.geodaten.stand).toLocaleDateString('de-DE')}. <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">Lizenz</a>, <a href="${stadt.geodaten.quelle}" target="_blank" rel="noopener">Quelle</a>, <a href="staedte/${stadt.id}.json">Datendatei</a>.</p></details>`;
+  $('kurs').onchange = () => { const v = +$('kurs').value.replace(',', '.'); if (v > 0) { merke('kurs:' + stadt.waehrung.code, { rate: v, am: Date.now(), hand: true }); zeichneMehr(); } else toast('Kurs ungültig'); };
+  if ($('stadtWahl')) $('stadtWahl').onchange = e => { merke('stadt', e.target.value); location.href = location.pathname; };
+}
+$('vMehr').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.p) { merke('personen', Math.min(20, Math.max(1, personen() + +b.dataset.p))); $('pZahl').textContent = personen(); }
+  if (b.dataset.h === 'hier') { if (!pos || weitWeg() || pos.acc > 300) return toast(weitWeg() ? 'Du bist nicht in ' + stadt.name : 'Standort noch zu ungenau'); merke(sk('hotel'), { name: 'Hotel', lat: +pos.lat.toFixed(5), lon: +pos.lon.toFixed(5) }); toast('Hotel gespeichert'); zeichneMehr(); }
+  if (b.dataset.h === 'halt') sucheAuf('hotel');
+  if (b.dataset.h === 'weg') { localStorage.removeItem(K + sk('hotel')); zeichneMehr(); }
+  if ('kurs' in b.dataset) holeKurs(true);
+  if ('app' in b.dataset) teile('Unterwegs in ' + stadt.name + ': Richtung, Weg und Preis', adresse(''));
+};
+async function holeKurs(tipp) {
+  const c = stadt.waehrung.code, k = lies('kurs:' + c, null);
+  if (!tipp && k && (k.hand || Date.now() - k.am < 864e5)) return;
+  try { const j = await (await fetch('https://api.frankfurter.dev/v2/rate/eur/' + c.toLowerCase())).json(); if (!(j.rate > 0)) throw 0; merke('kurs:' + c, { rate: j.rate, am: Date.now() }); if (ansicht === 'vMehr' && tipp) zeichneMehr(); }
+  catch { if (tipp) toast('Kurs nicht geladen, bitte von Hand eintragen'); }
+}
+
+/* Los */
+async function lade() {
+  const p = new URLSearchParams(location.search);
+  staedte = await (await fetch('staedte/liste.json')).json();
+  const s = staedte.find(x => x.id === (p.get('stadt') || lies('stadt', ''))) || staedte[0];
+  stadt = await (await fetch(s.datei)).json(); N = netz(stadt);
+  history.replaceState(null, ''); zeige('vStart'); gpsAn(); kompass(false); holeKurs();
+  const nach = p.get('nach'); if (nach) { history.replaceState(null, '', location.pathname); los(nach); }
+}
+lade().catch(() => { $('meldung').textContent = 'Die Stadtdaten konnten nicht geladen werden. Bitte mit Internet neu öffnen.'; $('meldung').classList.remove('hide'); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { $('offline').textContent = 'offline bereit'; }).catch(() => { $('offline').textContent = 'nur mit Internet'; });

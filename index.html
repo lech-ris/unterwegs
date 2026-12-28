@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#141517">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Unterwegs</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header><button id="zurueck" class="hide" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b id="titel">Unterwegs</b><span id="offline" class="mut"></span></header>
+<p id="meldung" class="warn hide" role="status"></p>
+
+<main id="vStart">
+  <section class="karte" id="hier" aria-live="polite"></section>
+  <button id="wohin">Wohin?</button>
+  <div id="ziele" class="kacheln"></div>
+  <h2>Halte in der Nähe</h2>
+  <div id="nahe"></div>
+</main>
+
+<main id="vSuche" class="hide">
+  <input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ziel oder Station" aria-label="Ziel oder Station">
+  <div id="treffer"></div>
+</main>
+
+<main id="vRoute" class="hide">
+  <div id="route"></div>
+  <div class="zeile"><a id="maps" class="haupt" target="_blank" rel="noopener">Fußweg in Google Maps öffnen</a></div>
+  <div class="zeile"><button id="andere">Andere Route</button><button id="teilen">Route teilen</button></div>
+  <div id="varianten" class="hide"></div>
+  <details><summary>Anderer Start oder andere Zeit</summary>
+    <div class="zeile"><button id="startWahl"></button></div>
+    <div class="zeile"><input type="time" id="zeit" aria-label="Uhrzeit vor Ort"><select id="tag" aria-label="Tag"><option value="weekday">Mo bis Fr</option><option value="sat">Samstag</option><option value="sun">Sonntag</option><option value="holiday">Feiertag</option></select><button id="jetzt">Jetzt</button></div>
+  </details>
+</main>
+
+<main id="vKarte" class="hide"><div id="kBox"><svg id="karte" role="img" aria-label="Karte der Linien und Halte"></svg><div id="kKnopf"><button data-z="1.6" aria-label="Vergrößern">+</button><button data-z="0.625" aria-label="Verkleinern">−</button><button data-z="0" aria-label="Zu meinem Standort">◎</button></div></div><div id="kHalt"></div><p class="mut">Lagegetreu, aber ohne Straßen. <span id="kQuelle"></span></p></main>
+<main id="vPlan" class="hide"></main>
+<main id="vMehr" class="hide"></main>
+
+<nav id="fuss"><button data-v="vStart">Start</button><button data-v="vKarte">Karte</button><button data-v="vPlan">Fahrpläne</button><button data-v="vMehr">Mehr</button></nav>
+<div id="toast" class="hide" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
