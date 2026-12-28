@@ -127,8 +127,9 @@ function zeichneHier() {
 $('hier').onclick = e => { if (e.target.closest('[data-gps]')) { gpsAus(); gpsFehler = ''; gpsAn(); zeichneHier(); } };
 function zeichneZiele() {
   const eigene = lies(sk('oft'), {}), oft = Object.entries(eigene).filter(([k, v]) => v > 1 && ort(stadt, k)).sort((a, b) => b[1] - a[1]).map(x => x[0]);
-  const l = [...new Set([...oft, ...stadt.schnellziele])].slice(0, 5);
-  $('ziele').innerHTML = `<button data-hotel>Hotel${lies(sk('hotel'), null) ? '' : '<div class="mut">festlegen</div>'}</button>` + l.map(k => `<button data-ziel="${esc(k)}">${esc(ort(stadt, k).name.replace(' BKK', ''))}</button>`).join('');
+  const l = [...new Set([...oft, ...stadt.schnellziele])].slice(0, 8); // mit Hotel 3 x 3
+  const knapp = n => n.split(' / ')[0].replace(/( BKK| Road| House|-Markt)$/, '');
+  $('ziele').innerHTML = `${lies(sk('hotel'), null) ? '<button data-hotel>Hotel</button>' : '<button data-hotel aria-label="Hotel festlegen">+ Hotel</button>'}` + l.map(k => `<button data-ziel="${esc(k)}" ${knapp(ort(stadt, k).name).length > 11 ? 'class="eng" ' : ''}aria-label="${esc(ort(stadt, k).name)}">${esc(knapp(ort(stadt, k).name))}</button>`).join('');
 }
 function zeichneNahe() {
   const l = pos && !weitWeg() ? nahe(stadt, pos, 6, 5000) : [];

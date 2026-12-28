@@ -21,7 +21,7 @@ h2{font-size:14px;margin:16px 0 6px;color:var(--mut);font-weight:600}
 .pfeil{width:56px;height:56px;padding:0;border-radius:50%;background:var(--rund);flex:none;display:grid;place-items:center;border:0;position:relative;margin-bottom:14px}
 .pfeil svg{width:34px;fill:var(--acc);stroke:none;transition:transform .2s}.pfeil small{position:absolute;bottom:-17px;font-size:12px;color:var(--mut);white-space:nowrap}
 #wohin{width:100%;min-height:62px;font-size:20px;text-align:left;border:2px solid var(--acc);color:var(--mut);margin-bottom:10px}
-.kacheln{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kacheln button{min-height:58px;text-align:left;font-weight:600}
+.kacheln{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kacheln button{min-height:35px;height:35px;padding:0 6px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kacheln .eng{font-size:12.5px;padding:0 3px}
 .liste{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;margin-bottom:6px;padding:8px 14px}
 .liste b{display:block}.liste .r{text-align:right;flex:none}
 .punkt{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px}
