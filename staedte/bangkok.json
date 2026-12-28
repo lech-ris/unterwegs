@@ -18,7 +18,7 @@
  "schnellziele": ["ziel:watpho", "ziel:iconsiam", "ziel:chinatown", "r_siam", "ziel:airport"],
  "fluss": [[13.91554, 100.49407], [13.87065, 100.47668], [13.84154, 100.49064], [13.80629, 100.51818], [13.77233, 100.49956], [13.76399, 100.49361], [13.76259, 100.49115], [13.75554, 100.48743], [13.75424, 100.48787], [13.75245, 100.48766], [13.74591, 100.4894], [13.74536, 100.48968], [13.74106, 100.4936], [13.73794, 100.50407], [13.7321, 100.51141], [13.72842, 100.51249], [13.7266, 100.51247], [13.71853, 100.51198], [13.70989, 100.50636], [13.70698, 100.50342], [13.70543, 100.50132], [13.69, 100.4965]],
  "tarife": {
-  "bts": {"name": "BTS", "typ": "zonen", "kern": [17, 25, 28, 32, 35, 40, 43, 47], "aussen": [17, 19, 22, 24, 27, 29, 32, 34, 37, 39, 42, 44, 45], "deckel": 65, "quelle": {"name": "The Nation, BTS-Tarif seit 01.11.2025", "url": "https://www.nationthailand.com/news/general/40057608"}},
+  "bts": {"name": "BTS", "typ": "zonen", "kern": [17, 25, 28, 32, 35, 40, 43, 47], "aussen": [17, 19, 22, 24, 27, 29, 32, 34, 37, 39, 42, 44, 45], "deckel": 65, "quelle": {"name": "The Nation, Verlängerung und Deckel seit 01.11.2025. Kernstrecke: verglichen mit Werten des BTS-Preisrechners, von Dritten gesammelt am 10.12.2026", "url": "https://www.nationthailand.com/news/general/40057608"}},
   "gold": {"name": "Gold Line", "typ": "fest", "preis": 17, "ca": true},
   "mrt": {"name": "MRT Blau", "typ": "stationen", "tabelle": [17, 20, 22, 25, 27, 29, 32, 34, 37, 39, 42, 44], "quelle": {"name": "Thai PBS Verify, Tarif seit 03.07.2026", "url": "https://www.thaipbs.or.th/verify/en/content/13302"}},
   "mrt_lila": {"name": "MRT Lila", "typ": "stationen", "tabelle": [17, 20, 22, 24, 27, 30, 32, 35, 37, 40, 42], "ca": true, "verbund": {"mit": "mrt", "abzug": 14}},
