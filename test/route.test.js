@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { netz, ort, routen, uhr, ueberFluss, hatOrt } from '../route.js';
+import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten } from '../route.js';
 
 const st = JSON.parse(fs.readFileSync(new URL('../staedte/bangkok.json', import.meta.url)));
 const n = netz(st), tags = { tag: 'weekday', min: 660 };
@@ -66,3 +66,30 @@ test('Kanalboote folgen dem Wasser und berühren jeden Anleger', async () => {
     }
   }
 });
+const mittag = { tag: 'weekday', min: 705 }, karte = JSON.parse(fs.readFileSync(new URL('../' + st.karte, import.meta.url)));
+const nass = { ...st, wasser: karte.wasser.map(d => { const l = []; for (let i = 0, a = 0, b = 0; i < d.length; i += 2) l.push([(a += d[i]) / 1e5, (b += d[i + 1]) / 1e5]); return l; }) };
+test('Von jedem Anleger am Fluss kommt mittags ein Boot als Vorschlag', () => {
+  const gelb = st.fahrten.find(f => f.id === 'boat_yellow').halte;
+  assert.ok(gelb.includes('b_krungthonbr'));
+  for (const id of gelb.slice(0, 20)) { const h = st.halte[id], l = r({ lat: h.lat, lon: h.lon }, 'b_rajsingkorn', mittag); assert.equal(l[0].schritte.find(s => s.art === 'fahrt')?.verkehr, 'boot', id); }
+});
+test('Halte eines Boots liegen in Flussreihenfolge', () => {
+  for (const id of ['boat_orange', 'boat_yellow', 'boat_gy']) { const h = st.fahrten.find(f => f.id === id).halte.map(x => st.halte[x]); for (let i = 1; i < h.length; i++) if (h[i].lat > 13.76) assert.ok(h[i].lat < h[i - 1].lat, h[i].name); }
+});
+test('Auf dem Fluss: kein falsches Ufer, Aussteigen am passenden Anleger', () => {
+  const p = { lat: st.fluss.find(f => f[0] < 13.778)[0], lon: st.fluss.find(f => f[0] < 13.778)[1] };
+  assert.equal(aufWasser(nass, p), true);
+  assert.ok(nahe(nass, { ...p, wasser: true }, 6).every(x => !x.drueben));
+  const s = r({ ...p, wasser: true, kurs: 200 }, 'ziel:palace', mittag)[0].schritte;
+  assert.equal(s[0].art, 'bord'); assert.equal(s[0].nach.name, 'Tha Chang');
+});
+test('An Land und am Anleger gilt man nicht als auf dem Fluss', () => {
+  for (const id of ['b_thachang', 'b_krungthonbr', 'r_siam', 'r_saphantaksin']) assert.equal(aufWasser(nass, st.halte[id]), false, id);
+  assert.equal(aufWasser({ ...st }, { lat: 13.77, lon: 100.498 }), false);
+});
+test('Tafel am Anleger unterscheidet jetzt, später und aus', () => {
+  const l = abfahrten(n, 'b_krungthonbr', mittag), x = (li, r) => l.find(a => a.linie === li && a.r === r);
+  assert.equal(x('yellow', 1).stand, 'jetzt'); assert.equal(x('orange', 1).stand, 'spaeter'); assert.ok(x('orange', 1).ab > 960);
+  assert.equal(abfahrten(n, 'b_krungthonbr', { tag: 'sat', min: 705 }).find(a => a.linie === 'orange').stand, 'aus');
+});
+test('Grün-gelbe Flagge: Preisgrenze liegt in Nonthaburi', () => assert.equal(st.fahrten.find(f => f.id === 'boat_gy').halte[st.tarife.gruengelb.grenze], 'b_nonthaburi'));

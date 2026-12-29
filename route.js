@@ -1,4 +1,5 @@
 // Routen, Preise und Entfernungen. Kennt keine Stadt und keine Oberfläche: alles kommt aus staedte/*.json.
+const STEG = 60, RAND = 25; // Meter
 const R = 6371000, rad = x => x * Math.PI / 180;
 export function meter(a, b) {
   const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
@@ -23,10 +24,47 @@ export function ueberFluss(fluss, a, b) {
 }
 export const hatOrt = h => Number.isFinite(h?.lat);
 
+/** Halte nach Entfernung. Am Anleger zählt dessen Ufer, auf dem Fluss (p.wasser) gibt es kein falsches Ufer. */
 export function nahe(stadt, p, n = 5, max = 3000) {
-  return Object.entries(stadt.halte).filter(([, h]) => hatOrt(h))
-    .map(([id, h]) => ({ id, h, m: meter(p, h) })).filter(x => x.m <= max).sort((a, b) => a.m - b.m)
-    .map(x => ({ ...x, drueben: ueberFluss(stadt.fluss, p, x.h) })).slice(0, n);
+  const l = Object.entries(stadt.halte).filter(([, h]) => hatOrt(h))
+    .map(([id, h]) => ({ id, h, m: meter(p, h) })).filter(x => x.m <= max).sort((a, b) => a.m - b.m);
+  const steg = l.find(x => x.h.art === 'boot'), q = steg?.m <= STEG ? steg.h : p;
+  return l.map(x => ({ ...x, drueben: !p.wasser && ueberFluss(stadt.fluss, q, x.h) })).slice(0, n);
+}
+
+/** Mitten auf dem Fluss? Ufernahe Punkte und Anleger zählen als Land, sonst würde ungenaues GPS im Hotel zum Boot. */
+
+export function aufWasser(stadt, p) {
+  if (!stadt.wasser || p.acc > 60 || Object.values(stadt.halte).some(h => h.art === 'boot' && hatOrt(h) && meter(p, h) <= STEG)) return false;
+  const kx = 111320 * Math.cos(rad(p.lat)), ky = 111320;
+  return stadt.wasser.some(w => {
+    let innen = false, rand = Infinity;
+    for (let i = 0, j = w.length - 1; i < w.length; j = i++) {
+      const ax = (w[j][1] - p.lon) * kx, ay = (w[j][0] - p.lat) * ky, bx = (w[i][1] - p.lon) * kx, by = (w[i][0] - p.lat) * ky, dx = bx - ax, dy = by - ay;
+      if ((ay > 0) !== (by > 0) && ax - ay * dx / dy > 0) innen = !innen;
+      const u = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+      rand = Math.min(rand, Math.hypot(ax + u * dx, ay + u * dy));
+    }
+    return innen && rand > RAND;
+  });
+}
+
+/** Was fährt an diesem Halt: je Linie und Richtung der Stand jetzt, der nächste Beginn oder "aus". */
+export function abfahrten(n, id, wann) {
+  const je = new Map();
+  for (const s of n.dienst) if (s.plan) for (const r of [1, -1]) {
+    const i = s.halte.indexOf(id), ende = r === 1 ? s.halte.length - 1 : 0; if (i < 0 || i === ende) continue;
+    const p = s.plan[wann.tag]?.[r], ver = r === 1 ? s.ab[i] : s.ab.at(-1) - s.ab[i], k = s.linie + r + s.halte[ende];
+    let x = { linie: s.linie, r, bis: s.halte[ende], stand: 'aus' };
+    if (p && !p.f) x = { ...x, stand: 'unklar', takt: p.t };
+    else if (p) {
+      const f = p.f.map(([a, b]) => [a + ver, b + ver]), jetzt = f.find(([a, b]) => wann.min >= a && wann.min <= b), dann = f.find(([a]) => a > wann.min);
+      if (jetzt) x = { ...x, stand: 'jetzt', takt: p.t, letzte: jetzt[1], unsicher: !!p.u }; else if (dann) x = { ...x, stand: 'spaeter', ab: dann[0], unsicher: !!p.u };
+    }
+    const rang = ['jetzt', 'unklar', 'spaeter', 'aus'], v = je.get(k);
+    if (!v || rang.indexOf(x.stand) < rang.indexOf(v.stand) || x.stand === 'spaeter' && v.stand === 'spaeter' && x.ab < v.ab) je.set(k, x);
+  }
+  return [...je.values()];
 }
 
 /** Wochentag, Uhrzeit und Feiertag in der Zeitzone der Stadt. */
@@ -86,10 +124,18 @@ function einstieg(stadt, e, zeit, wann) {
 
 /** Ziel oder Start auflösen: "ziel:watpho", "r_siam" oder { lat, lon, name }. */
 export function ort(stadt, k) {
-  if (k && typeof k === 'object') return { name: k.name || 'Dein Standort', lat: k.lat, lon: k.lon, punkt: true };
+  if (k && typeof k === 'object') return { name: k.name || 'Dein Standort', lat: k.lat, lon: k.lon, wasser: k.wasser, kurs: k.kurs, punkt: true };
   if (k?.startsWith('ziel:')) { const z = stadt.ziele.find(z => z.id === k.slice(5)); return z && { name: z.name, key: k, lat: z.lat, lon: z.lon, zugang: z.zugang }; }
   const h = stadt.halte[k];
   return h && { name: h.name, key: k, lat: h.lat, lon: h.lon, halt: k, zugang: [[k, 0]] };
+}
+/* An Bord: Anleger, an denen gerade Flussboote halten, bei bekannter Fahrtrichtung (kurs) nur die voraus */
+function anBord(n, o, wann) {
+  const st = n.stadt, l = Object.entries(st.halte).filter(([, h]) => h.art === 'boot' && hatOrt(h)).map(([id, h]) => ({ id, h, m: meter(o, h) }))
+    .filter(x => x.m < 12000 && n.dienst.some(s => s.plan && s.halte.length > 5 && s.halte.includes(x.id)) && abfahrten(n, x.id, wann).some(a => a.stand === 'jetzt'));
+  const fluss = l.filter(x => Math.min(...st.fluss.map(([lat, lon]) => meter(x.h, { lat, lon }))) < 400);
+  const voraus = o.kurs == null ? fluss : fluss.filter(x => Math.abs((peilung(o, x.h) - o.kurs + 540) % 360 - 180) < 80);
+  return (voraus.length ? voraus : fluss).map(x => [x.id, x.m * 1.15 / 230 + 1]); // rund 14 km/h
 }
 function zugang(stadt, o) {
   if (o.zugang) return o.zugang;
@@ -105,8 +151,10 @@ function suche(n, von, nach, wann, ohne) {
   const gehKosten = m => m * 1.5;
   const fertig = (x, m, direkt) => { const kosten = x.kosten + gehKosten(m); if (!ende || kosten < ende.kosten) ende = { ...x, kosten, zeit: x.zeit + m, letzter: m, direkt }; };
   const start = { zeit: 0, kosten: 0, weg: [], fahrten: 0 };
-  for (const [h, m] of zugang(st, von)) push({ ...start, k: 'h:' + h, zeit: m, kosten: gehKosten(m), erster: m, ab: h });
-  if (hatOrt(von) && hatOrt(nach)) {
+  const bord = von.wasser ? anBord(n, von, wann) : [];
+  for (const [h, m] of bord) push({ ...start, k: 'h:' + h, zeit: m, kosten: m, erster: m, ab: h, bord: true });
+  if (!bord.length) for (const [h, m] of zugang(st, von)) push({ ...start, k: 'h:' + h, zeit: m, kosten: gehKosten(m), erster: m, ab: h });
+  if (!bord.length && hatOrt(von) && hatOrt(nach)) {
     const m = meter(von, nach);
     if (m < 2500 && !ueberFluss(st.fluss, von, nach)) fertig({ ...start, erster: 0, ab: null }, gehMin(m), true);
   }
@@ -136,7 +184,7 @@ function aufbereiten(st, x, von, nach, wann) {
   const S = [], H = id => ({ ...st.halte[id], id });
   const fuss = (zu, min) => { const l = S.at(-1); if (l?.art === 'fuss') { l.min += min; l.nach = zu; } else if (min > 0) S.push({ art: 'fuss', nach: zu, min }); };
   const ziel = { name: nach.name, key: nach.key, lat: nach.lat, lon: nach.lon };
-  if (x.ab && x.erster) fuss(H(x.ab), x.erster);
+  if (x.bord) S.push({ art: 'bord', nach: H(x.ab), min: x.erster }); else if (x.ab && x.erster) fuss(H(x.ab), x.erster);
   for (const e of x.weg) {
     if (e.art === 'fuss') fuss(H(e.zu.slice(2)), e.min);
     if (e.art === 'ein') {
@@ -151,7 +199,7 @@ function aufbereiten(st, x, von, nach, wann) {
   // Übersprungene Nummern zählen im Tarif, aber nicht als Halt
   for (const s of S) if (s.art === 'fahrt') s.stationen = s.verkehr === 'bahn' ? Math.abs(s.pos.at(-1) - s.pos[0]) : null;
   const fahrten = S.filter(s => s.art === 'fahrt');
-  return { schritte: S, min: x.zeit, fuss: S.filter(s => s.art === 'fuss').reduce((a, s) => a + s.min, 0), umstiege: Math.max(0, fahrten.length - 1), kosten: x.kosten, preis: preis(st, S), von, nach, egal: !!wann.egal, linien: fahrten.map(s => s.linie), unsicher: fahrten.some(s => s.unsicher) };
+  return { schritte: S, min: x.zeit, fuss: S.filter(s => s.art === 'fuss').reduce((a, s) => a + s.min, 0), umstiege: Math.max(0, fahrten.length - 1), kosten: x.kosten, preis: { ...preis(st, S), bord: !!x.bord }, von, nach, egal: !!wann.egal, linien: fahrten.map(s => s.linie), unsicher: fahrten.some(s => s.unsicher) };
 }
 function richtung(st, l, e) {
   if (l.richtung) return l.richtung[e.r === 1 ? 0 : 1];
@@ -200,11 +248,18 @@ export function preis(st, schritte) {
 /** Bis zu vier verschiedene Routen, beste zuerst. Fährt gerade nichts, wird ohne Uhrzeit gesucht. */
 export function routen(n, von, nach, wann) {
   const alle = [], da = new Set();
-  const nimm = r => { if (!r) return; const k = r.schritte.map(s => s.art === 'fahrt' ? s.linie + s.r + s.von.id + s.nach.id : 'f').join(); if (!da.has(k)) { da.add(k); alle.push(r); } };
+  const nimm = r => { if (!r) return; const k = r.schritte.map(s => s.art === 'fahrt' ? s.linie + s.r + s.von.id + s.nach.id : s.art === 'bord' ? 'b' + s.nach.id : 'f').join(); if (!da.has(k)) { da.add(k); alle.push(r); } };
   nimm(suche(n, von, nach, wann, new Set()));
   if (!alle.length) return wann.egal ? [] : routen(n, von, nach, { ...wann, tag: 'weekday', egal: true });
   for (const l of new Set(alle[0].linien)) nimm(suche(n, von, nach, wann, new Set([l])));
   if (alle[0].linien.length > 1) nimm(suche(n, von, nach, wann, new Set(alle[0].linien)));
   if (alle[1]) nimm(suche(n, von, nach, wann, new Set([alle[0].linien[0], alle[1].linien[0]].filter(Boolean))));
-  return alle.sort((a, b) => a.kosten - b.kosten).filter(r => r.min <= alle[0].min * 2.2 + 15).slice(0, 4);
+  // Wer am Wasser startet, soll das Boot sehen, auch wenn die Bahn schneller ist
+  const st = n.stadt, boot = r => r.schritte.some(s => s.verkehr === 'boot' || s.art === 'bord');
+  if (!alle.some(boot)) nimm(suche(n, von, nach, wann, new Set(Object.keys(st.linien).filter(l => st.linien[l].art === 'bahn'))));
+  const l = alle.sort((a, b) => a.kosten - b.kosten).filter(r => r.min <= alle[0].min * 2.2 + 15), i = l.findIndex(boot);
+  if (i > 3) l.splice(3, 0, l.splice(i, 1)[0]);
+  // Steht man am Anleger und das Boot ist nicht viel langsamer, kommt es zuerst
+  if (i > 0 && hatOrt(von) && l[i].kosten <= l[0].kosten + 20 && nahe(st, von, 8, 150).some(x => x.h.art === 'boot' && !x.drueben)) l.unshift(l.splice(l.findIndex(boot), 1)[0]);
+  return l.slice(0, 4);
 }
