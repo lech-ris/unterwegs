@@ -12,6 +12,11 @@ export function ausgaben(text, orte = {}) {
       lat: p?.lat ?? null, lon: p?.lon ?? null, korrigiert: !!neu, genau: !neu && p && zahl(r.pos.acc) ? r.pos.acc : null };
   }).sort((a, b) => (b.tag + b.zeit).localeCompare(a.tag + a.zeit));
 }
+/* Kennungen der Belegfotos einer Ausgabe der Reisekasse */
+export function belegIds(text, id) {
+  let l; try { l = JSON.parse(text); } catch { return []; }
+  const p = Array.isArray(l) && l.find(r => r?.id === id)?.pics; return Array.isArray(p) ? p.filter(x => typeof x === 'string') : [];
+}
 /* Geldwechsel aus der Reisekasse, Beträge in Hundertsteln */
 export function geldwechsel(text) {
   let l; try { l = JSON.parse(text); } catch { return []; }

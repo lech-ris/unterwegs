@@ -95,6 +95,7 @@ function gpsAus() { if (wache != null) navigator.geolocation.clearWatch(wache); 
 document.addEventListener('visibilitychange', () => { if (document.hidden) gpsAus(); else if (stadt) { gpsAn(); zeichneHier(); } });
 setInterval(() => { if (stadt && !document.hidden) zeichneHier(); }, 15000);
 function neuePosition() {
+  B?.standort();
   if (ansicht === 'vStart') zeichneStart();
   if (ansicht === 'vRoute') {
     // Vor dem ersten Schritt neu rechnen, sobald man sich deutlich bewegt hat. Danach bleibt die Route stehen.
@@ -508,6 +509,11 @@ function geldEine(id) {
   const e = G.inEuro(a, kursHier()), da = hatOrt(a);
   blatt(`<b>${original(a)}${a.waehrung !== 'EUR' && e != null ? ' · ' + euroGenau(e) : ''}</b><div>${esc(a.notiz || a.art)}</div><div class="mut">${tagName(a.tag, true)}, ${esc(a.zeit)}${a.notiz ? ', ' + esc(a.art) : ''}${a.teil ? '<br>' + esc(a.teil) : ''}<br>${!da ? 'Kein Ort gespeichert.' : a.korrigiert ? 'Ort von dir gesetzt.' : 'Ort beim Eintragen' + (a.genau ? `, auf ${m(a.genau)} genau` : '') + '.'}</div><div class="zeile"><button data-geld-ort="${esc(id)}">${da ? 'Ort korrigieren' : 'Ort setzen'}</button>${a.korrigiert ? `<button data-geld-alt="${esc(id)}">Zurücksetzen</button>` : ''}</div>`, 'geld', a);
 }
+/* Aus der Kasse: eine Ausgabe auf der Karte zeigen, dort lässt sich ihr Ort setzen */
+function geldZeigen(id) {
+  merke('geld', true); geldFilter = { tag: '', art: '' }; ladeKasse(); if (!kasse.some(a => a.id === id)) return toast('Auf der Karte stehen nur Ausgaben, an denen du beteiligt bist');
+  geh('vKarte'); ladeKasse(); punkt = null; geldEine(id); male();
+}
 $('gSumme').onclick = () => {
   const l = G.waehle(kasse, geldFilter), ohne = l.filter(a => !hatOrt(a)), fern = l.filter(a => hatOrt(a) && !inStadt(a)), s = G.summe(l, kursHier());
   punkt = null; blatt(`<b>${euroGenau(s.euro)}</b><div class="mut">${l.length} ${l.length === 1 ? 'Ausgabe' : 'Ausgaben'}${geldFilter.tag ? ', ' + tagName(geldFilter.tag) : ''}${geldFilter.art ? ', ' + esc(geldFilter.art) : ''}${s.ohneKurs ? `<br>${s.ohneKurs} ohne Kurs, nicht in der Summe` : ''}</div>${ohne.length ? `<h2>Ohne Ort, nicht auf der Karte</h2>${ohne.map(geldZeile).join('')}` : ''}${fern.length ? `<h2>Weit weg von ${esc(stadt.name)}</h2>${fern.map(geldZeile).join('')}` : ''}<p class="mut">${B ? 'Gruppenausgaben zählen nur mit deinem Anteil. ' : ''}${lieseReisekasse() ? 'Private Ausgaben änderst du in der <a href="../fahrtenbuch/ausgaben/" target="_blank" rel="noopener">Reisekasse</a>. ' : ''}Gespeichert ist der Ort, an dem du eingetragen hast.</p>`, 'geld', null); male();
@@ -663,7 +669,7 @@ async function neueFotos(o, dateien) {
 }
 $('vMarke').onclick = async e => {
   const b = e.target.closest('button'), o = marke(); if (!b || !o) return;
-  if (b.dataset.foto) { const i = +b.dataset.foto; $('gross').dataset.i = i; $('grossBild').src = bilder[i]; $('fotoWeg').textContent = 'Foto löschen'; delete $('fotoWeg').dataset.sicher; return $('gross').showModal(); }
+  if (b.dataset.foto) { const i = +b.dataset.foto; $('gross').dataset.i = i; return zeigeFoto(bilder[i], loescheFoto); }
   if (b.dataset.art) { o.art = b.dataset.art; for (const c of b.parentElement.children) c.setAttribute('aria-pressed', c === b); return sichereMarke(o); }
   const was = b.dataset.m;
   if (was === 'hin') los('marke:' + o.id);
@@ -674,12 +680,16 @@ $('vMarke').onclick = async e => {
   if (was === 'weg' && sicher(b, 'Wirklich löschen?')) { clearTimeout(tN); try { await M.entferne([o]); marken = marken.filter(x => x !== o); blattZu(); history.back(); } catch (e) { fehler(e); } }
 };
 $('grossZu').onclick = () => $('gross').close();
-$('fotoWeg').onclick = async e => {
-  const o = marke(), i = +$('gross').dataset.i; if (!o || !sicher(e.target, 'Wirklich löschen?')) return;
+/* weg: löscht das gezeigte Foto. Ohne weg nur ansehen. */
+let fotoWeg = null;
+function zeigeFoto(url, weg) { fotoWeg = weg; $('grossBild').src = url; const b = $('fotoWeg'); b.classList.toggle('hide', !weg); b.classList.remove('warn'); b.textContent = 'Foto löschen'; delete b.dataset.sicher; $('gross').showModal(); }
+$('fotoWeg').onclick = e => { if (fotoWeg && sicher(e.target, 'Wirklich löschen?')) fotoWeg(); };
+async function loescheFoto() {
+  const o = marke(), i = +$('gross').dataset.i; if (!o) return;
   const id = o.fotos[i], n = { ...o, fotos: o.fotos.filter(x => x !== id), geaendert: Date.now() };
   if (!i) { const b = n.fotos[0] && await M.foto(n.fotos[0]), x = b && await createImageBitmap(b); n.bild = x ? await kleiner(x, 112, .75, true) : ''; }
   try { await M.ohneFoto(n, id); Object.assign(o, n); $('gross').close(); zeichneFotos(); } catch (e) { fehler(e); }
-};
+}
 
 /* Fahrpläne */
 const STATUS = { primary: 'Mit Betreiber oder Behörde abgeglichen', indirect: 'Nur indirekt geprüft', mixed: 'Teilweise bestätigt', window: 'Nur Betriebsfenster bestätigt', unverified: 'Erste und letzte Fahrt nicht bestätigt' };
@@ -740,7 +750,7 @@ async function lade() {
   // Fahrpläne und Einstellungen sind Kacheln in der Hilfe. Ohne Landesdaten gibt es keine Hilfe, dann stehen sie unten.
   $('hilfeKnopf').classList.toggle('hide', !H); $('planKnopf').classList.toggle('hide', !!H); $('mehrKnopf').classList.toggle('hide', !!H);
   if (firebase) {
-    B = kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config: firebase, stadt: () => stadt, pos: () => pos, reisekasse: () => G.ausgaben(lieseReisekasse()), reiseWechsel: () => G.geldwechsel(lieseReisekasse()), neuGezeichnet: kasseNeu,
+    B = kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config: firebase, stadt: () => stadt, pos: () => pos, reisekasse: () => G.ausgaben(lieseReisekasse()), reiseWechsel: () => G.geldwechsel(lieseReisekasse()), reiseBelege: id => G.belegIds(lieseReisekasse(), id), ortFehler: () => gpsFehler, kleiner, fehler, zeigeFoto, aufKarte: geldZeigen, neuGezeichnet: kasseNeu,
       // Selbst eingetragener Kurs zuerst, dann der aus der Reisekasse, dann der Tageskurs
       kurs: c => { const k = lies('kurs:' + c, null); let r = null; if (c === 'THB' && !k?.hand) try { r = JSON.parse(localStorage.getItem('reisekasse:set'))?.rate; } catch { /* keine Reisekasse */ } return r > 0 ? r : k?.rate; },
       setzeKurs: (c, rate) => { if (rate) merke('kurs:' + c, { rate, am: Date.now(), hand: true }); else { localStorage.removeItem('unterwegs:kurs:' + c); holeKurs(); } } });
