@@ -2,8 +2,8 @@
 const AUTH = 'https://identitytoolkit.googleapis.com/v1', TOKEN = 'https://securetoken.googleapis.com/v1', DATEN = 'https://firestore.googleapis.com/v1';
 export class Netzfehler extends Error { constructor(status, text) { super(text); this.status = status; } }
 
-const rein = v => v === null || v === undefined ? { nullValue: null } : typeof v === 'string' ? { stringValue: v } : typeof v === 'boolean' ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(rein) } } : Number.isSafeInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
-const raus = v => 'integerValue' in v ? +v.integerValue : 'arrayValue' in v ? (v.arrayValue.values || []).map(raus) : 'timestampValue' in v ? v.timestampValue : 'nullValue' in v ? null : Object.values(v)[0];
+const rein = v => v === null || v === undefined ? { nullValue: null } : typeof v === 'string' ? { stringValue: v } : typeof v === 'boolean' ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(rein) } } : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rein(x)])) } } : Number.isSafeInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+const raus = v => 'integerValue' in v ? +v.integerValue : 'arrayValue' in v ? (v.arrayValue.values || []).map(raus) : 'mapValue' in v ? Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, raus(x)])) : 'timestampValue' in v ? v.timestampValue : 'nullValue' in v ? null : Object.values(v)[0];
 const dok = d => ({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, raus(v)])) });
 
 export function wolke(k, { lies, merke, hole = (...a) => fetch(...a) }) {

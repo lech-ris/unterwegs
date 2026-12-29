@@ -36,3 +36,28 @@ test('Prüfzahl hängt nicht von der Reihenfolge ab', () => {
   assert.equal(R.pruefzahl(l), R.pruefzahl([{ ...l[1] }, { ...l[0], fuer: ['b', 'a'] }])); assert.notEqual(R.pruefzahl(l), R.pruefzahl([l[0]]));
 });
 test('CSV entschärft Formeln', () => assert.match(R.csv([e('1', 'a', ['a'], 1234, { notiz: '=1+1', kat: 'Essen', tag: '2026-01-01', zeit: '10:00', autor: 'a' })], x => x), /"'=1\+1";"Essen";"12,34"/));
+
+const regel = (id, teile, ab = '', geaendert = '2026-01-01T00:00:00Z') => ({ id, teile, ab, geaendert });
+test('Feste Anteile: cent-genau, 0 % zahlt nichts, Verhältnis bei Teilgruppen', () => {
+  const r = [regel('r', { a: 5000, b: 2500, c: 2500, d: 0 })], t = (fuer, b) => Object.fromEntries(R.anteile(e('x', 'a', fuer, b, { tag: '2026-01-05' }), r));
+  assert.deepEqual(t(['a', 'b', 'c', 'd'], 10000), { a: 5000, b: 2500, c: 2500, d: 0 });
+  assert.deepEqual(t(['a', 'b'], 300), { a: 200, b: 100 });
+  assert.deepEqual(t(['d'], 500), { d: 500 });
+  assert.deepEqual(t(['b', 'neu'], 500), { b: 500, neu: 0 });
+  for (const b of [1, 7, 1001, -1001, 99999]) { const a = t(['a', 'b', 'c', 'd'], b); assert.equal(Object.values(a).reduce((x, y) => x + y), b); assert.equal(a.d, 0); assert.ok(Math.abs(a.a - b / 2) < 1); }
+});
+test('Aufteilung: die letzte gilt, „ab“ lässt Früheres unverändert, leer heißt gleich', () => {
+  const l = [e('1', 'a', ['a', 'b'], 1000, { tag: '2026-01-01' }), e('2', 'a', ['a', 'b'], 1000, { tag: '2026-01-05' })], b = r => R.salden(l, [], r).get('b');
+  assert.equal(b([]), -1000);
+  const r1 = regel('r1', { a: 10000, b: 0 }, '2026-01-05', '2026-01-05T10:00:00Z'); assert.equal(b([r1]), -500);
+  const r2 = regel('r2', { a: 0, b: 10000 }, '', '2026-01-05T10:00:00.5Z'); assert.equal(b([r2, r1]), -2000);
+  assert.equal(b([r2, r1, regel('r3', {}, '', '2026-01-06T00:00:00Z')]), -1000);
+  assert.notEqual(R.pruefzahl(l, [r1]), R.pruefzahl(l)); assert.equal(R.pruefzahl(l, [r1, r2]), R.pruefzahl(l, [r2, r1]));
+});
+test('Zufällige Anteile: Summe bleibt null, Kosten bleiben gleich', () => {
+  let z = 11; const w = n => (z = z * 48271 % 2147483647) % n, P = ['a', 'b', 'c', 'd', 'e'];
+  for (let k = 0; k < 300; k++) {
+    const r = [regel('r', Object.fromEntries(P.map(p => [p, w(4) ? w(10001) : 0])))], l = Array.from({ length: 20 }, (_, i) => e('e' + k + i, P[w(5)], P.filter(() => w(2)).concat(P[w(5)]), w(1e6) - 1e4, { tag: '2026-01-01', waehrung: 'THB', kurs: 38.1234 }));
+    assert.ok(R.ausgeglichen(R.salden(l, P, r))); assert.equal([...R.kosten(l, r).values()].reduce((a, b) => a + b, 0), l.reduce((a, x) => a + R.cent(x), 0));
+  }
+});

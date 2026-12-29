@@ -36,6 +36,16 @@ service cloud.firestore {
           && request.resource.data.weg is bool && request.resource.data.geaendert == request.time;
         allow delete: if gruender();
       }
+      // Wer welchen Anteil trägt. Unveränderlich: Eine neue Aufteilung ist ein neues Dokument.
+      match /anteile/{a} {
+        allow read: if dabei();
+        allow create: if dabei() && kennung(a)
+          && request.resource.data.keys().hasOnly(['teile', 'ab', 'autor', 'geaendert'])
+          && request.resource.data.teile is map && request.resource.data.teile.size() <= 100
+          && request.resource.data.ab is string && request.resource.data.ab.matches('^([0-9]{4}-[0-9]{2}-[0-9]{2})?$')
+          && request.resource.data.autor == person() && request.resource.data.geaendert == request.time;
+        allow delete: if gruender();
+      }
       match /eintraege/{e} {
         function gueltig(d) {
           return d.keys().hasOnly(['typ', 'notiz', 'kat', 'betrag', 'waehrung', 'kurs', 'zahler', 'fuer', 'tag', 'zeit', 'lat', 'lon', 'autor', 'weg', 'geaendert'])
