@@ -98,3 +98,4 @@ dialog{border:0;border-radius:13px;background:var(--card);color:var(--ink);paddi
 .mListe{display:flex;align-items:center;gap:10px}.mListe label{margin:0}.mListe input{flex:1;min-width:0}#vMarke>.mut{margin:6px 0 0}
 #kWeg{display:flex}#kRoute{border-radius:12px 0 0 12px;border-right:0}#kRouteZu{border-radius:0 12px 12px 0;font-size:22px!important;line-height:1;min-width:44px}
 #kOben .steg{fill:color-mix(in srgb,var(--anleger) 75%,var(--ink));font-weight:600}#kHalt .zeile>*{padding-left:4px;padding-right:4px;font-size:15px}
+.tag>summary{justify-content:space-between;gap:10px;padding:8px 0}.tag>summary .mut{display:block;font-weight:400}.tag>summary::before{content:'▸';flex:none;color:var(--mut)}.tag[open]>summary::before{content:'▾'}.tag>summary>span:first-child{flex:1}.tag>summary .r{text-align:right}

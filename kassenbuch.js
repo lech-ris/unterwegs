@@ -97,10 +97,15 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     if (!D || D.id || D.quelle || D.g !== g.id || !D.betrag) entwurf(g);
     return `<div id="kForm">${formular()}</div><div id="kRest">${kassenRest()}</div>`;
   }
+  /* Der neueste Tag ist offen. Was man auf- oder zuklappt, bleibt so, auch nach dem Abgleich. */
+  const tagAuf = {};
   /* Getrennt vom Formular, damit der Abgleich die Eingabe nicht stört */
   function kassenRest() {
     const g = aktiv(), s = R.salden(liste(g), Object.keys(g.personen), regeln(g)), ich = s.get(g.ich) || 0, L = liste(g).filter(e => !e.weg).sort((a, b) => (b.tag + b.zeit + b.id).localeCompare(a.tag + a.zeit + a.id));
-    const V = R.verteile(L, regeln(g)); let tag = '', o = ''; for (const e of L) { if (e.tag !== tag) { tag = e.tag; o += `<h2>${tagName(tag, true)}</h2>`; } o += zeile(g, e, V); }
+    const V = R.verteile(L, regeln(g)); const o = [...new Set(L.map(e => e.tag))].map((tag, i) => {
+      const l = L.filter(e => e.tag === tag), A = l.filter(e => e.typ === 'ausgabe'), summe = A.reduce((x, e) => x + R.cent(e), 0), teil = A.reduce((x, e) => x + (V.get(e.id)?.get(g.ich) || 0), 0);
+      return `<details class="tag" ${tagAuf[tag] ?? !i ? 'open' : ''}><summary data-tag="${esc(tag)}"><span><b>${tagName(tag, true)}</b><span class="mut">${l.length} ${l.length === 1 ? 'Eintrag' : 'Einträge'}</span></span>${A.length ? `<span class="r"><b>${eur(summe)}</b><br><span class="mut">dein Teil ${eur(teil)}</span></span>` : ''}</summary>${l.map(e => zeile(g, e, V)).join('')}</details>`;
+    }).join('');
     return `${ids().length > 1 ? `<select id="gWahl" aria-label="Gruppe">${ids().map(id => `<option value="${id}" ${id === g.id ? 'selected' : ''}>${esc(lade(id).name)}</option>`).join('')}</select>` : ''}
     <section class="karte" style="margin-top:8px"><div class="mut">${esc(g.name)}</div><div class="gross">${ich ? (ich > 0 ? 'Du bekommst ' : 'Du schuldest ') + eur(Math.abs(ich)) : 'Alles ausgeglichen'}</div><div data-stand role="status" class="mut"></div><div class="zeile" style="margin-bottom:0"><button data-geh="vAbrechnung">Abrechnung</button><button data-geh="vGruppe">Gruppe</button></div><div class="zeile" style="margin-bottom:0"><button data-geh="vWechsel">Geldwechsel</button></div></section>
     ${kandidaten().length ? '<div class="zeile"><button data-geh="vUebernahme">' + `Aus der Reisekasse übernehmen (${kandidaten().length})</button></div>` : ''}
@@ -163,7 +168,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     const id = D.id || R.kennung(), alt = g.eintraege[id], ort = D.hier && D.tag !== tagVon(new Date()) ? { lat: null, lon: null } : { lat: D.lat, lon: D.lon }; // nachgetragen: der jetzige Ort wäre falsch
     const e = { id, typ: 'ausgabe', betrag: b, waehrung: D.waehrung, kurs: k, kat: D.kat || 'Sonstiges', notiz: D.notiz.trim(), zahler: D.privat ? g.ich : D.zahler, fuer: D.privat ? [g.ich] : D.fuer, tag: D.tag, zeit: D.zeit || '', ...ort, ortTeilen: !D.privat && D.ortTeilen && ort.lat != null, privat: D.privat, autor: g.ich, weg: false, offen: (alt?.offen || 0) + 1 + Date.now() % 1e6, ...(D.quelle ? { quelle: D.quelle } : {}) };
     if (!aendere(D.g, x => { x.eintraege[id] = e; })) return;
-    merke('kassenwaehrung', D.waehrung); D = null; halte(); navigator.storage?.persist?.().catch(() => {});
+    tagAuf[e.tag] = true; merke('kassenwaehrung', D.waehrung); D = null; halte(); navigator.storage?.persist?.().catch(() => {});
     toast((alt ? 'Geändert: ' : 'Gesichert: ') + original(e)); neuGezeichnet();
     if (sicht === 'vBuchung') history.back(); else { document.activeElement?.blur(); zeichne('vKasse', true); }
     abgleich();
@@ -274,7 +279,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     return `<form id="xForm" autocomplete="off"><div class="bWer"><label for="xE" style="flex:1;margin:0">Bezahlt in €<input id="xE" inputmode="decimal" enterkeyhint="next" placeholder="0" value="${X ? alsText(X.eur) : ''}"></label><label for="xT" style="flex:1;margin:0">Bekommen in ${esc(w)}<input id="xT" inputmode="decimal" enterkeyhint="done" placeholder="0" value="${X ? alsText(X.betrag) : ''}"></label></div>
     <div id="xInfo" role="status" style="min-height:24px;margin:8px 0"></div>
     <div class="zeile"><button class="haupt">${X ? 'Ändern' : 'Sichern'}</button><input type="date" id="xTag" aria-label="Datum" value="${esc(X?.tag || tagVon(new Date()))}"></div>${X ? '<div class="zeile"><button type="button" data-k="xWeg">Löschen</button></div>' : ''}</form>
-    <p class="mut">Gilt für Wechselstube und Geldautomat. Rechne Gebühren bei „Bezahlt“ mit ein, dann stimmt der Kurs.</p><p class="mut">Der neueste Wechsel bestimmt den Kurs für neue Ausgaben. Schon Eingetragenes behält seinen Kurs. Ein Wechsel ist keine Ausgabe und bleibt nur auf diesem Handy.</p>
+    <p class="mut">Gilt für Wechselstube und Geldautomat. Rechne Gebühren bei „Bezahlt“ mit ein, dann stimmt der Kurs.</p><p class="mut">Beispiel: 100 € bezahlt, 3.750 ฿ bekommen, das ist Kurs 37,5. Ein Essen für 375 ฿ zählt dann als 10 €.</p><p class="mut">Der neueste Wechsel bestimmt den Kurs für neue Ausgaben. Schon Eingetragenes behält seinen Kurs. Ein Wechsel ist keine Ausgabe und bleibt nur auf diesem Handy.</p>
     ${k ? `<p>Kurs jetzt: <b>${kursText(+k)} ${esc(w)}</b> für 1 €</p>` : ''}${L.length ? '<h2>Bisher gewechselt</h2>' + L.map(e => zeile(g, e).replace('Kurs ', `${tagName(e.tag)}, Kurs `)).join('') : ''}`;
   }
   const xKurs = () => { const e = R.betragAus($('xE').value), t = R.betragAus($('xT').value); return e > 0 && t > 0 ? { e, t, k: Math.round(t / e * 1e4) / 1e4 } : null; };
@@ -363,6 +368,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   }
   const anders = () => { halte(); buchungTeile(); };
   function klick(ev) {
+    const t = ev.target.closest('summary[data-tag]'); if (t) { tagAuf[t.dataset.tag] = !t.parentElement.open; return; }
     const b = ev.target.closest('button'), g = aktiv(); if (!b) return; const d = b.dataset, k = d.k;
     if (d.geh) return geh(d.geh);
     if (d.e) { const e = g.eintraege[d.e]; if (e.typ === 'wechsel') { X = e; return sicht === 'vWechsel' ? zeichne('vWechsel', true) : geh('vWechsel'); } D = { ...e, g: g.id, betrag: alsText(e.betrag), kurs: String(e.kurs) }; halte(); return geh('vBuchung'); }

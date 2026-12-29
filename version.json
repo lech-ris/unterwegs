@@ -1,13 +1,13 @@
 {
- "am": "2026-12-29T09:34Z",
+ "am": "2026-12-29T10:41Z",
  "dateien": {
   "./": "85f45b6d491b1508",
-  "app.css": "483bac523094fe98",
+  "app.css": "867107a31f17ba49",
   "app.js": "192400d570b0eeba",
   "route.js": "94ee1373336f15d4",
   "marken.js": "804fd033bd60d292",
   "kasse.js": "cc0b7ba93838a324",
-  "kassenbuch.js": "ef8a02a73e651d82",
+  "kassenbuch.js": "9d404814c6a32938",
   "gruppe.js": "2be05f4876f9d42d",
   "wolke.js": "5b49a2e184a4bbd3",
   "firebase-config.js": "45fa340c22c6f78e",
