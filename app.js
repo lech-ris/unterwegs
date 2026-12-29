@@ -599,23 +599,24 @@ let bilder = []; // Objekt-Adressen der gerade gezeigten Fotos
 function zeichneMarke() {
   const o = marke(); if (!o) return;
   const nav = o.url || (hatOrt(o) ? 'https://www.google.com/maps/search/?api=1&query=' + o.lat + ',' + o.lon : '');
-  $('vMarke').innerHTML = `<div id="mFotos" class="fotos"></div>
-  <input id="mName" aria-label="Name" value="${esc(o.name)}" maxlength="200" enterkeyhint="done" style="font-size:19px;font-weight:600">
-  <div class="chips">${Object.entries(M.ARTEN).map(([k, a]) => `<button data-art="${k}" aria-pressed="${o.art === k}">${a.bild} ${a.name}</button>`).join('')}</div>
-  <label for="mNotiz">Notiz</label><textarea id="mNotiz" rows="4" maxlength="5000" placeholder="Was war gut, was kostet es, wann ist offen?">${esc(o.notiz)}</textarea>
-  <label for="mListe">Liste, zum Beispiel Land oder Stadt</label><input id="mListe" list="mListen" value="${esc(o.liste)}" maxlength="80" autocomplete="off"><datalist id="mListen">${listen().map(l => `<option value="${esc(l)}">`).join('')}</datalist>
-  <div class="zeile">${inStadt(o) ? '<button data-m="hin" class="haupt">Hierhin</button><button data-m="karte">Auf der Karte</button>' : hatOrt(o) ? `<p class="mut">Liegt außerhalb von ${esc(stadt.name)}. Die Route zeigt dir Google Maps.</p>` : '<p class="warn">Noch ohne Lage. Setze sie unten.</p>'}</div>
-  ${nav ? `<div class="zeile"><a class="haupt zweit" href="${esc(nav)}" target="_blank" rel="noopener">In Google Maps öffnen</a></div>` : ''}
-  <details ${hatOrt(o) ? '' : 'open'}><summary>Lage ändern</summary><div class="zeile"><button data-m="setzen">Auf der Karte setzen</button><button data-m="gps">Mein Standort</button></div><label for="mPunkt">Oder Koordinaten einfügen (in Google Maps lange auf den Ort tippen und die Zahlen kopieren)</label><input id="mPunkt" autocomplete="off" placeholder="13.7466, 100.5147" value="${hatOrt(o) ? o.lat + ', ' + o.lon : ''}"></details>
-  <div class="zeile"><button data-m="weg">Ort löschen</button><button data-m="fertig">Fertig</button></div><p class="mut">Wird automatisch gespeichert, nur auf diesem Handy.</p>`;
+  // Eine Seite ohne Scrollen: Fertig bleibt oben stehen, Name und Notiz liegen über der Tastatur
+  $('vMarke').innerHTML = `<div id="mKopf" class="zeile"><button data-m="fertig" class="haupt">Fertig</button><button data-m="weg">Löschen</button></div>
+  <input id="mName" aria-label="Name" value="${esc(o.name)}" maxlength="200" enterkeyhint="done">
+  <textarea id="mNotiz" aria-label="Notiz" maxlength="5000" placeholder="Notiz: Was war gut, was kostet es, wann ist offen?">${esc(o.notiz)}</textarea>
+  <div class="arten">${Object.entries(M.ARTEN).map(([k, a]) => `<button data-art="${k}" aria-pressed="${o.art === k}"><span>${a.bild}</span>${a.name}</button>`).join('')}</div>
+  <div id="mFotos" class="fotos"></div>
+  <div class="mListe"><label for="mListe">Liste</label><input id="mListe" list="mListen" value="${esc(o.liste)}" maxlength="80" autocomplete="off" placeholder="Land oder Stadt"><datalist id="mListen">${listen().map(l => `<option value="${esc(l)}">`).join('')}</datalist></div>
+  <div class="zeile">${inStadt(o) ? '<button data-m="hin">Hierhin</button><button data-m="karte">Karte</button>' : hatOrt(o) ? '' : '<button data-m="setzen">Lage auf Karte setzen</button><button data-m="gps">Bin gerade hier</button>'}${nav ? `<a class="haupt zweit" href="${esc(nav)}" target="_blank" rel="noopener">Google</a>` : ''}</div>
+  <details><summary>${hatOrt(o) ? 'Lage ändern' : 'Lage als Koordinaten eingeben'}</summary>${hatOrt(o) ? '<div class="zeile"><button data-m="setzen">Auf der Karte setzen</button><button data-m="gps">Mein Standort</button></div>' : ''}<label for="mPunkt">Koordinaten einfügen (in Google Maps lange auf den Ort tippen und die Zahlen kopieren)</label><input id="mPunkt" autocomplete="off" placeholder="13.7466, 100.5147" value="${hatOrt(o) ? o.lat + ', ' + o.lon : ''}"></details>
+  <p class="mut">Speichert automatisch, nur auf diesem Handy.</p>`;
   zeichneFotos();
   $('mName').onchange = e => { o.name = e.target.value.trim() || 'Ohne Namen'; sichereMarke(o); };
-  $('mNotiz').oninput = e => { o.notiz = e.target.value; clearTimeout(tN); tN = setTimeout(() => sichereMarke(o), 400); };
+  $('mNotiz').oninput = e => { o.notiz = e.target.value; clearTimeout(tN); tN = setTimeout(() => { tN = 0; sichereMarke(o); }, 400); };
   $('mListe').onchange = e => { o.liste = e.target.value.trim() || 'Ohne Liste'; sichereMarke(o); };
   $('mListe').onfocus = e => e.target.select();
   $('mPunkt').onchange = async e => { const p = M.punktAus(e.target.value); if (!p) return toast('Keine Koordinaten erkannt'); Object.assign(o, p); await sichereMarke(o); toast('Position gesetzt'); zeichneMarke(); };
 }
-let tN;
+let tN = 0;
 async function zeichneFotos() {
   const o = marke(), box = $('mFotos'); if (!o || !box) return;
   const l = await Promise.all(o.fotos.map(id => M.foto(id).catch(() => null)));
@@ -652,7 +653,7 @@ $('vMarke').onclick = async e => {
   if (was === 'karte') { merke('meine', true); geh('vKarte'); haltKarte('marke:' + o.id, true); }
   if (was === 'setzen') { geh('vKarte'); setzen = o.id; zeichneKarte(); }
   if (was === 'gps') { if (!pos) return toast('Noch kein Standort'); o.lat = +pos.lat.toFixed(6); o.lon = +pos.lon.toFixed(6); await sichereMarke(o); toast('Position gesetzt'); zeichneMarke(); }
-  if (was === 'fertig') history.back();
+  if (was === 'fertig') { if (tN) { clearTimeout(tN); tN = 0; await sichereMarke(o); } history.back(); }
   if (was === 'weg' && sicher(b, 'Wirklich löschen?')) { clearTimeout(tN); try { await M.entferne([o]); marken = marken.filter(x => x !== o); blattZu(); history.back(); } catch (e) { fehler(e); } }
 };
 $('grossZu').onclick = () => $('gross').close();
