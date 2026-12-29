@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf } from '../route.js';
+import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, fahrtGrad } from '../route.js';
 
 const st = JSON.parse(fs.readFileSync(new URL('../staedte/bangkok.json', import.meta.url)));
 const n = netz(st), tags = { tag: 'weekday', min: 660 };
@@ -110,4 +110,15 @@ test('Verlauf einer Route: lückenlos, Boot bleibt im Fluss, Bahn folgt den Stat
   for (const x of l) { const v = verlauf(st, x); for (let i = 1; i < v.length; i++) assert.deepEqual(v[i].l[0], v[i - 1].l.at(-1)); }
   const boot = verlauf(st, l.find(x => x.linien[0] === 'yellow')).find(s => s.art === 'fahrt'); assert.ok(boot.l.length > 10);
   const trocken = { ...nass, halte: {} }; for (const [lat, lon] of boot.l.slice(2, -2)) assert.ok(aufWasser(trocken, { lat, lon }));
+});
+test('Himmelsrichtung gilt ab dem Halt, nicht zur Endstation', () => {
+  const him = g => ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(g / 45) % 8], y = st.fahrten.find(f => f.id === 'boat_yellow').halte;
+  const ab = (id, r) => him(fahrtGrad(st, y, y.indexOf(id), r));
+  assert.ok(['S', 'SW'].includes(ab('b_krungthonbr', 1))); assert.ok(['N', 'NO'].includes(ab('b_krungthonbr', -1)));
+  assert.ok(['O', 'SO'].includes(ab('b_rajinee', 1))); // Flussbogen: hier geht es nach Osten
+  for (const s of n.dienst) for (const r of [1, -1]) s.halte.forEach((h, i) => { if (s.halte[i + r] && hatOrt(st.halte[h]) && s.halte.some((x, j) => (j - i) * r > 0 && hatOrt(st.halte[x]))) assert.ok(Number.isFinite(fahrtGrad(st, s.halte, i, r)), s.id + h); });
+});
+test('"über Tao Poon" steht nur, wenn der Zug dort noch durchkommt', () => {
+  const l = (a, b) => r({ ...st.halte[a], id: undefined }, b, mittag).flatMap(x => x.schritte).filter(s => s.linie === 'mrt_blau').map(s => [s.von.name, s.richtung]);
+  for (const [von, t] of l('b_krungthonbr', 'ziel:chinatown')) assert.equal(t.includes('über'), von !== 'Sirindhorn', von + ' ' + t);
 });

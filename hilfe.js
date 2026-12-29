@@ -2,7 +2,7 @@ import { satz, zahl } from './sprache.js';
 
 /* Hilfe: Notruf, Regeln, Sprache, Zeigebilder, Anleitung. Kennt kein Land, alle Inhalte kommen aus laender/<land>.json. */
 const ANLEITUNG = [
-  ['Den Weg finden', ['Unten „Start“ antippen, dann „Wohin?“ und das Ziel eingeben.', 'Die App zeigt Richtung, Linie, Ausstieg und Preis. „Andere Route“ zeigt weitere Wege.', 'Den Preis rechnet sie für die Personenzahl unter „Hilfe“, „Einstellungen“.']],
+  ['Den Weg finden', ['Unten „Start“ antippen, dann „Wohin?“ und das Ziel eingeben.', 'Die App zeigt Richtung, Linie, Ausstieg und Preis. Oben stehen mehrere Wege zur Auswahl.', 'Den Preis rechnet sie für die Personenzahl unter „Hilfe“, „Einstellungen“.']],
   ['Standort und Richtung', ['Beim ersten Öffnen den Standort erlauben.', 'Der Pfeil zeigt zum nächsten Halt. Antippen schaltet den Kompass ein.', 'Kommt kein Standort: im Handy die Ortung einschalten und dem Browser den Zugriff erlauben.']],
   ['Orte merken', ['Auf der Karte „Hier merken“ antippen oder eine Stelle auswählen.', 'Unter „Orte“ kommen Notiz und Fotos dazu.', 'Orte liegen nur auf diesem Handy. Unter „Orte“ regelmäßig eine Sicherung speichern.']],
   ['Notizen und Erfahrungen', ['„Hilfe“, „Notizen“ öffnen und „+ Notiz“ oder „+ Erfahrung“ antippen. Gespeichert wird von selbst.', '„Teilen“ schickt einen einzelnen Eintrag weiter. Sonst sieht ihn niemand.', '„Alles sichern“ speichert Notizen und Orte in einer Datei. Zurückholen unter „Orte“, „Einlesen“.']],

@@ -32,6 +32,7 @@ const euro = b => { const k = lies('kurs:' + stadt.waehrung.code, null); return 
 const farben = h => [...new Set(Object.values(stadt.linien).filter(l => l.art === 'bahn' && l.halte.some(x => x[0] === h.id)).map(l => l.farbe))];
 const haltName = h => (h.art === 'boot' ? 'Anleger ' : h.art === 'bahn' ? 'Station ' : '') + h.name;
 const himmel = g => ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'][Math.round(g / 45) % 8];
+const nachH = g => g == null ? '' : 'nach ' + himmel(g), gross = t => t && t[0].toUpperCase() + t.slice(1);
 /* Pfeil: mit Kompass in echter Richtung, sonst mit Norden oben und Himmelsrichtung als Text */
 const pfeil = g => `<button class="pfeil" data-kompass aria-label="Richtung ${himmel(g)}"><svg viewBox="0 0 24 24" style="transform:rotate(${norden == null ? g : g - norden}deg)"><path d="M12 2l7 19-7-4-7 4z"/></svg><small>${norden == null ? himmel(g) : ''}</small></button>`;
 
@@ -125,8 +126,8 @@ function zeichneStart() { zeichneHier(); zeichneZiele(); zeichneNahe(); }
 /* Tafel am Anleger: was jetzt fährt, zuerst. Der Rest in einer Zeile. */
 function bootsTafel(id) {
   const l = abfahrten(N, id, uhr(stadt)), name = x => stadt.linien[x.linie].name, da = l.filter(x => x.stand === 'jetzt' || x.stand === 'unklar'), spaet = {};
-  for (const x of l.filter(x => x.stand === 'spaeter').sort((a, b) => a.ab - b.ab)) spaet[name(x) + (da.some(y => y.linie === x.linie) ? ' Richtung ' + stadt.halte[x.bis].name : '')] ??= x.ab;
-  return (da.map(x => { const t = stadt.linien[x.linie], z = stadt.halte[x.bis]; return `<div class="neben abfahrt"><span><i class="punkt" style="background:${t.farbe}"></i>${esc(t.name)}<br><b>Richtung ${esc(z.name)}</b></span><span class="mut r">${tarifText(stadt.tarife[t.tarif])}<br>${x.stand === 'unklar' ? 'Zeiten unklar' : `alle ca. ${x.takt} Min.`}</span></div>`; }).join('') || '<p class="mut">Gerade fährt hier laut Plan kein Boot.</p>')
+  for (const x of l.filter(x => x.stand === 'spaeter').sort((a, b) => a.ab - b.ab)) spaet[name(x) + (da.some(y => y.linie === x.linie) ? ' ' + (nachH(x.grad) || 'Richtung ' + stadt.halte[x.bis].name) : '')] ??= x.ab;
+  return (da.map(x => { const t = stadt.linien[x.linie], z = stadt.halte[x.bis]; return `<div class="neben abfahrt"><span><i class="punkt" style="background:${t.farbe}"></i>${esc(t.name)}${x.grad == null ? '' : `<br><b>${gross(nachH(x.grad))}</b>`}<br><span class="mut">Richtung ${esc(z.name)}</span></span><span class="mut r">${tarifText(stadt.tarife[t.tarif])}<br>${x.stand === 'unklar' ? 'Zeiten unklar' : `alle ca. ${x.takt} Min.`}</span></div>`; }).join('') || '<p class="mut">Gerade fährt hier laut Plan kein Boot.</p>')
     + (Object.keys(spaet).length ? `<p class="mut">Später: ${Object.entries(spaet).slice(0, 3).map(([n, ab]) => `${esc(n)} ab ca. ${hhmm(ab)}`).join(', ')}</p>` : '');
 }
 let booteAuf = false; // startet zugeklappt, bleibt offen, bis man zutippt oder die App neu öffnet
@@ -150,7 +151,7 @@ function zeichneZiele() {
 }
 function zeichneNahe() {
   const l = pos && !weitWeg() ? nahe(stadt, pos, 6, 5000) : [];
-  $('nahe').innerHTML = l.map(x => `<button class="liste" data-halt="${x.id}"><span><b>${farben({ id: x.id }).map(f => `<i class="punkt" style="background:${f}"></i>`).join('')}${esc(x.h.name)}</b><span class="mut">${x.h.art === 'boot' ? 'Boot' : 'Bahn'}${x.drueben ? ', anderes Flussufer' : ''}</span></span><span class="mut r">${m(x.m)}</span></button>`).join('') || '<p class="mut">Erscheint, sobald dein Standort da ist.</p>';
+  $('nahe').innerHTML = l.map(x => `<button class="liste" data-halt="${x.id}"><span><b>${farben({ id: x.id }).map(f => `<i class="punkt" style="background:${f}"></i>`).join('')}${esc(x.h.name)}</b><span class="mut">${x.h.art === 'boot' ? 'Boot' : 'Bahn'}${x.drueben ? ', anderes Flussufer' : ''}</span></span><span class="mut r">${m(x.m)}<br>${nachH(peilung(pos, x.h))}</span></button>`).join('') || '<p class="mut">Erscheint, sobald dein Standort da ist.</p>';
 }
 $('nahe').onclick = e => { const b = e.target.closest('[data-halt]'); if (b) { geh('vKarte'); haltKarte(b.dataset.halt, true); } };
 $('wohin').onclick = () => sucheAuf('ziel');
@@ -222,10 +223,10 @@ function zeichneRoute() {
     const nr = `<span class="n" style="${s.art === 'fahrt' ? 'background:' + s.farbe : ''}">${i + 1}</span>`;
     let t;
     if (s.art === 'bord') t = `<div><strong>An Bord bleiben bis ${esc(z.name)}</strong><span class="mut">${live != null ? m(live) + ' Luftlinie, ' : ''}${minuten(s.min)} Frag, ob dein Boot dort hält. Der Preis für dieses Boot ist nicht eingerechnet.</span></div>${live != null && live > 40 ? pfeil(peilung(pos, z)) : ''}`;
-    else if (s.art === 'fuss') t = `<div><strong>Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}</strong><span class="mut">${live != null ? m(live) + ' Luftlinie, ' : ''}${minuten(s.min)}</span></div>${live != null && live > 40 ? pfeil(peilung(pos, z)) : ''}`;
+    else if (s.art === 'fuss') t = `<div><strong>Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}</strong><span class="mut">${live != null ? m(live) + ' Luftlinie, ' : s.grad == null ? '' : nachH(s.grad) + ', '}${minuten(s.min)}</span></div>${live != null && live > 40 ? pfeil(peilung(pos, z)) : ''}`;
     else {
       const letzte = s.verkehr === 'boot' && s.letzte && !r.egal ? `Letzte Abfahrt hier laut Plan ca. ${hhmm(s.letzte)}. ` : '';
-      t = `<div><span class="mut">${esc(s.name)}${s.erkennen ? ' · ' + esc(s.erkennen) : ''}</span><strong>Richtung ${esc(s.richtung)}</strong><p>Einsteigen: ${esc(s.von.name)}<br>Aussteigen: <b>${esc(s.nach.name)}</b>${s.stationen ? ` (${s.stationen === 1 ? '1 Station' : s.stationen + ' Stationen'})` : ''}</p>
+      t = `<div><span class="mut">${esc(s.name)}${s.erkennen ? ' · ' + esc(s.erkennen) : ''}</span><strong>${s.grad == null ? '' : gross(nachH(s.grad)) + ', '}Richtung ${esc(s.richtung)}</strong><p>Einsteigen: ${esc(s.von.name)}<br>Aussteigen: <b>${esc(s.nach.name)}</b>${s.stationen ? ` (${s.stationen === 1 ? '1 Station' : s.stationen + ' Stationen'})` : ''}</p>
       <span class="mut">${minuten(s.min)} Fahrt, ${s.preis?.drin ? 'im Preis enthalten' : geld(s.preis)}. ${letzte}</span>${live != null ? `<p class="live">Noch ${m(live)} Luftlinie bis zum Ausstieg${live < 700 ? ', gleich aussteigen' : ''}</p>` : ''}${s.unsicher ? '<p class="warn">Fahrzeiten nicht bestätigt. Am Anleger fragen.</p>' : ''}</div>`;
     }
     h += `<div class="karte schritt ${i < schritt ? 'fertig' : ''}" ${an ? `style="border:2px solid ${s.farbe || '#8a929a'}"` : ''}>${nr}${t}</div>`;
@@ -247,7 +248,7 @@ $('route').onclick = e => {
 };
 /* Alle Wege nebeneinander, der gewählte ist umrandet */
 const routenWahl = () => liste.map((r, i) => {
-  const womit = r.linien.map(l => `<span><i class="punkt" style="background:${stadt.linien[l].farbe}"></i>${esc(stadt.linien[l].name)}</span>`).join('') || `<span>${r.schritte[0].art === 'bord' ? 'Boot bis ' + esc(r.schritte[0].nach.name) : 'Nur zu Fuß'}</span>`;
+  const womit = r.schritte.filter(s => s.art === 'fahrt').map(s => `<span><i class="punkt" style="background:${s.farbe}"></i>${esc(s.name)}${s.grad == null ? '' : ` <em>${nachH(s.grad)}</em>`}</span>`).join('') || `<span>${r.schritte[0].art === 'bord' ? 'Boot bis ' + esc(r.schritte[0].nach.name) : 'Nur zu Fuß'}</span>`;
   return `<button class="weg" data-i="${i}" aria-pressed="${i === wahl}"><span class="kopf"><b>${minuten(r.min)}</b><b>${geld(r.preis)}</b></span><span class="womit">${womit}</span><span class="mut">${r.umstiege ? r.umstiege + 'x umsteigen' : 'ohne Umstieg'}, ${Math.round(r.fuss)} Min. zu Fuß</span>${r.vorteil.length ? `<span class="vorteil">${esc(r.vorteil.slice(0, 2).join(', '))}</span>` : ''}</button>`;
 }).join('');
 function zeichneVarianten() {
@@ -285,7 +286,7 @@ async function teile(text, url) {
 const adresse = q => location.origin + location.pathname + q;
 $('teilen').onclick = () => {
   const r = liste[wahl]; // Koordinaten von Standort oder Hotel gehen nie in den geteilten Text
-  const t = r.schritte.map((s, i) => `${i + 1}. ` + (s.art === 'bord' ? `Mit dem Boot bis ${s.nach.name}` : s.art === 'fuss' ? `Zu Fuß: ${s.nach.name}` : `${s.name}, Richtung ${s.richtung}: ${s.von.name} bis ${s.nach.name}`)).join('\n');
+  const t = r.schritte.map((s, i) => `${i + 1}. ` + (s.art === 'bord' ? `Mit dem Boot bis ${s.nach.name}` : s.art === 'fuss' ? `Zu Fuß: ${s.nach.name}` : `${s.name}, ${s.grad == null ? '' : nachH(s.grad) + ', '}Richtung ${s.richtung}: ${s.von.name} bis ${s.nach.name}`)).join('\n');
   teile(`${ziel.name}: ${geld(r.preis)} pro Person, ${minuten(r.min)}\n${t}`, ziel.key ? adresse(`?stadt=${stadt.id}&nach=${encodeURIComponent(ziel.key)}`) : undefined);
 };
 

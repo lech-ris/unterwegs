@@ -90,13 +90,19 @@ export function aufWasser(stadt, p) {
   });
 }
 
+/** Himmelsrichtung ab einem Halt in Grad: zum ersten Halt voraus, der mindestens 1,5 km entfernt ist. Die Endstation taugt nicht, weil Fluss und Linien Bögen machen. */
+export function fahrtGrad(stadt, halte, i, r) {
+  const a = stadt.halte[halte[i]]; let ziel = null; if (!hatOrt(a)) return null;
+  for (let j = i + r; j >= 0 && j < halte.length; j += r) { const h = stadt.halte[halte[j]]; if (hatOrt(h)) { ziel = h; if (meter(a, h) >= 1500) break; } }
+  return ziel && peilung(a, ziel);
+}
 /** Was fährt an diesem Halt: je Linie und Richtung der Stand jetzt, der nächste Beginn oder "aus". */
 export function abfahrten(n, id, wann) {
   const je = new Map();
   for (const s of n.dienst) if (s.plan) for (const r of [1, -1]) {
     const i = s.halte.indexOf(id), ende = r === 1 ? s.halte.length - 1 : 0; if (i < 0 || i === ende) continue;
     const p = s.plan[wann.tag]?.[r], ver = r === 1 ? s.ab[i] : s.ab.at(-1) - s.ab[i], k = s.linie + r + s.halte[ende];
-    let x = { linie: s.linie, r, bis: s.halte[ende], stand: 'aus' };
+    let x = { linie: s.linie, r, bis: s.halte[ende], grad: fahrtGrad(n.stadt, s.halte, i, r), stand: 'aus' };
     if (p && !p.f) x = { ...x, stand: 'unklar', takt: p.t };
     else if (p) {
       const f = p.f.map(([a, b]) => [a + ver, b + ver]), jetzt = f.find(([a, b]) => wann.min >= a && wann.min <= b), dann = f.find(([a]) => a > wann.min);
@@ -232,11 +238,13 @@ function aufbereiten(st, x, von, nach, wann) {
       const l = st.linien[e.s.linie], v = S.at(-1);
       // Gleiche Linie, gleiche Richtung, gleicher Halt: sitzen bleiben
       if (v?.art === 'fahrt' && v.linie === e.s.linie && v.r === e.r && v.dienst !== e.s.id) { v.dienst = e.s.id; v.min += e.min; v.unsicher ||= e.info.unsicher; v.richtung = richtung(st, l, e); continue; }
-      S.push({ art: 'fahrt', linie: e.s.linie, name: l.name, farbe: l.farbe, erkennen: l.erkennen, verkehr: l.art, dienst: e.s.id, r: e.r, von: H(e.s.halte[e.i]), min: 0, warten: e.min, pos: [e.s.pos?.[e.i] ?? e.i], ids: [e.s.halte[e.i]], richtung: richtung(st, l, e), ...e.info });
+      S.push({ art: 'fahrt', linie: e.s.linie, name: l.name, farbe: l.farbe, erkennen: l.erkennen, verkehr: l.art, dienst: e.s.id, r: e.r, von: H(e.s.halte[e.i]), min: 0, warten: e.min, pos: [e.s.pos?.[e.i] ?? e.i], ids: [e.s.halte[e.i]], grad: fahrtGrad(st, e.s.halte, e.i, e.r), richtung: richtung(st, l, e), ...e.info });
     }
     if (e.art === 'fahrt') { const v = S.at(-1); v.min += e.min; v.nach = H(e.s.halte[e.j]); v.pos.push(e.s.pos?.[e.j] ?? e.j); v.ids.push(v.nach.id); }
   }
   if (x.letzter || !S.length) fuss(ziel, x.letzter || 1);
+  // Auch Fußwege bekommen ihre Himmelsrichtung, wenn beide Enden bekannt sind
+  let vor = von; for (const s of S) { if (s.art === 'fuss') s.grad = hatOrt(vor) && hatOrt(s.nach) && meter(vor, s.nach) > 40 ? peilung(vor, s.nach) : null; vor = s.nach; }
   // Übersprungene Nummern zählen im Tarif, aber nicht als Halt
   for (const s of S) if (s.art === 'fahrt') s.stationen = s.verkehr === 'bahn' ? Math.abs(s.pos.at(-1) - s.pos[0]) : null;
   const fahrten = S.filter(s => s.art === 'fahrt'), geh = S.filter(s => s.art === 'fuss').reduce((a, s) => a + s.min, 0);
@@ -245,7 +253,11 @@ function aufbereiten(st, x, von, nach, wann) {
   return { schritte: S, min: x.zeit, fuss: geh, umstiege: Math.max(0, fahrten.length - 1), kosten, preis: { ...preis(st, S), bord: !!x.bord }, von, nach, egal: !!wann.egal, linien: fahrten.map(s => s.linie), unsicher: fahrten.some(s => s.unsicher) };
 }
 function richtung(st, l, e) {
-  if (l.richtung) return l.richtung[e.r === 1 ? 0 : 1];
+  if (l.richtung) {
+    // "über X" nur nennen, solange X noch vor einem liegt
+    const t = l.richtung[e.r === 1 ? 0 : 1], ueber = t.match(/ \(über (.+)\)$/), voraus = e.r === 1 ? e.s.halte.slice(e.i + 1) : e.s.halte.slice(0, e.i);
+    return ueber && !voraus.some(h => st.halte[h].name === ueber[1]) ? t.slice(0, ueber.index) : t;
+  }
   return st.halte[e.r === 1 ? e.s.halte.at(-1) : e.s.halte[0]].name;
 }
 
