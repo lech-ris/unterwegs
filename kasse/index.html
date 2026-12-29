@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#141517">
+<script>/* Eigenes Symbol für den Startbildschirm. Mit ?start geht es sofort in die Kasse. Ohne: Anleitung, dabei wird ?start gleich angehängt, damit auch ein einfaches Lesezeichen richtig startet. */
+if (location.search === '?start') location.replace('../?kasse'); else history.replaceState(null, '', '?start');
+try{var f=JSON.parse(localStorage.getItem('unterwegs:farbe'))}catch(e){}
+document.documentElement.dataset.farbe=f==='hell'||f==='dunkel'?f:matchMedia('(prefers-color-scheme: light)').matches?'hell':'dunkel'</script>
+<title>Kasse</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="../app.css">
+</head>
+<body>
+<header><b>Schnelllink zur Kasse</b></header>
+<main>
+  <img src="icon-192.png" alt="" width="72" height="72" style="border-radius:18px;margin:8px 0">
+  <div id="android"><p>Lege dieses Symbol auf den Startbildschirm. Ein Tipp darauf öffnet direkt die Betragseingabe.</p>
+  <div id="inApp" class="karte hide"><b>Zuerst im Browser öffnen</b><p class="mut">Hier in der App fehlt das Browsermenü. Kopiere die Adresse und füge sie oben in Vivaldi oder deinem Browser ein.</p><button id="kopie">Adresse kopieren</button></div>
+  <ol><li>Browsermenü öffnen.</li><li>Vivaldi: „Seite hinzufügen zu“, dann „Startbildschirm“ (englisch „Add Page To“, „Home screen“). Chrome: „Zum Startbildschirm hinzufügen“.</li><li>„Installieren“ antippen.</li></ol>
+  <p class="mut">Nimm denselben Browser, in dem du „Unterwegs“ installiert hast. Nur dort liegen deine Daten.</p></div>
+  <p id="iphone" class="warn hide">Auf dem iPhone bitte kein zweites Symbol anlegen: Dort hätte es eigene, leere Daten. Öffne die App „Unterwegs“ und tippe auf „Kasse“.</p>
+  <a class="haupt" href="../?kasse">Kasse jetzt öffnen</a>
+</main>
+<script>if (!matchMedia('(display-mode: browser)').matches) document.getElementById('inApp').classList.remove('hide');
+document.getElementById('kopie').onclick = async e => { const u = location.origin + location.pathname; try { await navigator.clipboard.writeText(u); e.target.textContent = 'Kopiert'; } catch { e.target.textContent = u; } };
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) { document.getElementById('android').className = 'hide'; document.getElementById('iphone').className = 'warn'; }</script>
+</body>
+</html>

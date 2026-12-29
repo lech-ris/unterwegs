@@ -73,7 +73,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   function stand() { const e = document.querySelector('[data-stand]'), g = aktiv(); if (e && g) { e.textContent = standText(g); e.className = !laeuft && (fehler || g.tot) ? 'warn' : 'mut'; } }
   /* Nach dem Abgleich neu zeichnen, aber niemandem das Tippen unterbrechen */
   let neuDabei = false, fund = null; // laufender Beitritt, darf nicht überzeichnet werden
-  function auffrischen() { if (!fund && !neuDabei && aktiv() && ['vKasse', 'vAbrechnung', 'vGruppe'].includes(sicht) && !$(sicht).contains(document.activeElement?.closest('input,select'))) zeichne(sicht, true); else stand(); }
+  function auffrischen() { if (sicht === 'vKasse' && $('kRest')) { if (document.activeElement?.id !== 'gWahl') { $('kRest').innerHTML = kassenRest(); wahl(); stand(); } } else if (!fund && !neuDabei && aktiv() && ['vKasse', 'vAbrechnung', 'vGruppe'].includes(sicht) && !$(sicht).contains(document.activeElement?.closest('input,select'))) zeichne(sicht, true); else stand(); }
 
   /* Kasse */
   const eingabe = (id, text, wert = '', max = 40) => `<label for="${id}">${text}</label><input id="${id}" autocomplete="off" maxlength="${max}" value="${esc(wert)}">`;
@@ -89,11 +89,15 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   };
   function zeichneKasse() {
     const g = aktiv(); if (!g) return anfang();
-    const s = R.salden(liste(g), Object.keys(g.personen)), ich = s.get(g.ich) || 0, L = liste(g).filter(e => !e.weg).sort((a, b) => (b.tag + b.zeit + b.id).localeCompare(a.tag + a.zeit + a.id));
+    if (!D || D.id || D.quelle || D.g !== g.id || !D.betrag) entwurf(g);
+    return `<div id="kForm">${formular()}</div><div id="kRest">${kassenRest()}</div>`;
+  }
+  /* Getrennt vom Formular, damit der Abgleich die Eingabe nicht stört */
+  function kassenRest() {
+    const g = aktiv(), s = R.salden(liste(g), Object.keys(g.personen)), ich = s.get(g.ich) || 0, L = liste(g).filter(e => !e.weg).sort((a, b) => (b.tag + b.zeit + b.id).localeCompare(a.tag + a.zeit + a.id));
     let tag = '', o = ''; for (const e of L) { if (e.tag !== tag) { tag = e.tag; o += `<h2>${tagName(tag, true)}</h2>`; } o += zeile(g, e); }
     return `${ids().length > 1 ? `<select id="gWahl" aria-label="Gruppe">${ids().map(id => `<option value="${id}" ${id === g.id ? 'selected' : ''}>${esc(lade(id).name)}</option>`).join('')}</select>` : ''}
     <section class="karte" style="margin-top:8px"><div class="mut">${esc(g.name)}</div><div class="gross">${ich ? (ich > 0 ? 'Du bekommst ' : 'Du schuldest ') + eur(Math.abs(ich)) : 'Alles ausgeglichen'}</div><div data-stand role="status" class="mut"></div><div class="zeile" style="margin-bottom:0"><button data-geh="vAbrechnung">Abrechnung</button><button data-geh="vGruppe">Gruppe</button></div></section>
-    <button class="haupt" style="width:100%;min-height:56px;font-size:18px" data-k="neu">Ausgabe eintragen</button>
     ${kandidaten(g).length ? '<div class="zeile"><button data-geh="vUebernahme">Aus der Reisekasse übernehmen</button></div>' : ''}
     ${o || `<p class="mut">Noch nichts eingetragen. ${personen(g).length < 2 ? 'Lade unter „Gruppe“ zuerst die anderen ein.' : ''}</p>`}`;
   }
@@ -111,12 +115,15 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     const g = D && lade(D.g); if (!g) return '<p class="mut">Keine Ausgabe offen.</p>';
     const alt = D.id && g.eintraege[D.id], fremd = alt && alt.autor !== g.ich, n = nameIn(g);
     if (alt && (fremd || alt.typ === 'zahlung')) return `<section class="karte"><div class="gross">${original(alt)}</div><b>${alt.typ === 'zahlung' ? 'Rückzahlung' : esc(alt.notiz || alt.kat)}</b><p class="mut">${tagName(alt.tag, true)}, ${esc(alt.zeit)}<br>${esc(n(alt.zahler))} ${alt.typ === 'zahlung' ? 'an ' + esc(n(alt.fuer[0])) : 'hat gezahlt, für ' + alt.fuer.map(p => esc(n(p))).join(', ')}${alt.waehrung !== 'EUR' ? `<br>${eur(R.cent(alt))}, Kurs ${String(alt.kurs).replace('.', ',')}` : ''}</p><p class="mut">Eingetragen von ${esc(n(alt.autor))}.${fremd ? ` Nur ${esc(n(alt.autor))} kann das ändern.` : ''}</p>${fremd ? '' : '<div class="zeile"><button data-k="weg">Löschen</button></div>'}</section>`;
-    // Alles Wichtige liegt über der geöffneten Tastatur, deshalb steht Sichern oben neben dem Betrag
+    return formular();
+  }
+  /* Alles Wichtige liegt über der geöffneten Tastatur, deshalb steht Sichern oben neben dem Betrag */
+  function formular() {
     return `<form id="bForm" autocomplete="off">
     <div class="bZeile"><input id="bBetrag" inputmode="decimal" enterkeyhint="done" placeholder="0" aria-label="Betrag" value="${esc(D.betrag)}"><button type="button" data-k="waehrung" id="bGeld" aria-label="Währung wechseln"></button><button class="haupt" id="bOk">${D.id ? 'Ändern' : 'Sichern'}</button></div>
-    <div id="bInfo" class="mut" role="status"></div><div id="bArten"></div>
+    <div id="bInfo" class="mut" role="status"></div><div id="bRest"><div id="bArten"></div>
     <input id="bNotiz" enterkeyhint="done" maxlength="200" placeholder="Wofür? (optional)" aria-label="Wofür" value="${esc(D.notiz)}">
-    <div id="bLeute"></div><div id="bMehr"></div>${D.id ? '<div class="zeile"><button type="button" data-k="weg">Löschen</button></div>' : ''}</form>`;
+    <div id="bLeute"></div><div id="bMehr"></div>${D.id ? '<div class="zeile"><button type="button" data-k="weg">Löschen</button></div>' : ''}</div></form>`;
   }
   /* Nur die Knöpfe neu zeichnen: Ein ersetztes Eingabefeld würde die Tastatur schließen */
   let mehr = false;
@@ -132,7 +139,9 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     info();
   }
   function info() {
-    const e = $('bInfo'), b = R.betragAus(D.betrag), k = kursZahl(); if (!e) return;
+    const e = $('bInfo'), b = R.betragAus(D?.betrag ?? ''), k = D && kursZahl(); if (!e) return;
+    // In der Kasse erscheint der Rest des Formulars mit der ersten Ziffer. Davor sieht man Stand und Liste.
+    $('bRest').classList.toggle('hide', sicht === 'vKasse' && !D.betrag);
     e.textContent = !b ? '' : !k ? 'Kein Kurs. Bitte unter „Datum, Kurs“ eintragen.' : (D.waehrung === 'EUR' ? '' : eur(R.cent({ betrag: b, waehrung: D.waehrung, kurs: k })) + (D.privat || D.fuer.length < 2 ? '' : ', ')) + (D.privat || D.fuer.length < 2 ? '' : `je Person ${eur(Math.round(R.cent({ betrag: b, waehrung: D.waehrung, kurs: k }) / D.fuer.length))}`);
   }
   function sichere() {
@@ -145,7 +154,9 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     const e = { id, typ: 'ausgabe', betrag: b, waehrung: D.waehrung, kurs: k, kat: D.kat || 'Sonstiges', notiz: D.notiz.trim(), zahler: D.privat ? g.ich : D.zahler, fuer: D.privat ? [g.ich] : D.fuer, tag: D.tag, zeit: D.zeit || '', ...ort, ortTeilen: !D.privat && D.ortTeilen && ort.lat != null, privat: D.privat, autor: g.ich, weg: false, offen: (alt?.offen || 0) + 1 + Date.now() % 1e6, ...(D.quelle ? { quelle: D.quelle } : {}) };
     if (!aendere(D.g, x => { x.eintraege[id] = e; })) return;
     merke('kassenwaehrung', D.waehrung); D = null; halte(); navigator.storage?.persist?.().catch(() => {});
-    toast((alt ? 'Geändert: ' : 'Gesichert: ') + original(e)); neuGezeichnet(); history.back(); abgleich();
+    toast((alt ? 'Geändert: ' : 'Gesichert: ') + original(e)); neuGezeichnet();
+    if (sicht === 'vBuchung') history.back(); else { document.activeElement?.blur(); zeichne('vKasse', true); }
+    abgleich();
   }
 
   /* Abrechnung */
@@ -209,14 +220,16 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   const zeichneUebernahme = () => `<p class="mut">Tippe eine Ausgabe an, um sie mit der Gruppe zu teilen. In der Reisekasse bleibt sie unverändert stehen.</p>${kandidaten().slice(0, 60).map(a => `<button class="liste" data-rk="${esc(a.id)}"><span><b>${esc(a.notiz || a.art)}</b><span class="mut">${tagName(a.tag)} ${esc(a.zeit)}, ${esc(a.art)}</span></span><span class="r">${a.betrag.toLocaleString('de-DE')} ${zeichen(a.waehrung)}</span></button>`).join('') || '<p>Alles übernommen.</p>'}`;
 
   const ZEICHNE = { vKasse: zeichneKasse, vBuchung: zeichneBuchung, vAbrechnung: zeichneAbrechnung, vGruppe: zeichneGruppe, vUebernahme: zeichneUebernahme };
+  const wahl = () => { if ($('gWahl')) $('gWahl').onchange = e => { merke('gruppe', e.target.value); zeichne('vKasse'); }; };
+  let tippen = false; // nur nach einem Tipp auf „Kasse“ öffnet sich die Tastatur, nicht beim Zurückgehen
   function zeichne(v, still) {
     if (!still) fund = null; if (sicht === 'vGruppe' && v !== 'vGruppe') neuDabei = false;
     sicht = TITEL[v] ? v : ''; if (!sicht) return;
+    for (const x of ['vKasse', 'vBuchung']) if (x !== v) $(x).innerHTML = ''; // beide nutzen dasselbe Formular
     const offen = still && $(v).querySelector('details')?.open; $(v).innerHTML = ZEICHNE[v](); if (offen) $(v).querySelector('details').open = true;
-    stand(); if (v === 'vBuchung') { mehr = false; buchungTeile(); }
-    if (v === 'vKasse' && $('gWahl')) $('gWahl').onchange = e => { merke('gruppe', e.target.value); zeichne('vKasse'); abgleich(); };
+    stand(); if (v === 'vBuchung' || v === 'vKasse') { mehr = false; buchungTeile(); wahl(); }
     if (!still && ['vKasse', 'vAbrechnung'].includes(v)) abgleich(v === 'vAbrechnung');
-    if (v === 'vBuchung' && D && !D.id && !D.betrag) $('bBetrag')?.focus();
+    if (tippen && v === 'vKasse') $('bBetrag')?.focus(); tippen = false;
   }
   const anders = () => { halte(); buchungTeile(); };
   function klick(ev) {
@@ -235,7 +248,6 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
       aendere(g.id, x => { x.eintraege[id] = { id, typ: 'zahlung', betrag: z.cent, waehrung: 'EUR', kurs: 1, kat: '', notiz: '', zahler: z.von, fuer: [z.an], tag: tagVon(t), zeit: zeitVon(t), lat: null, lon: null, ortTeilen: false, privat: false, autor: g.ich, weg: false, offen: 1 }; });
       toast('Rückzahlung eingetragen'); return zeichne('vAbrechnung');
     }
-    if (k === 'neu') { if (!D || D.id || D.quelle || D.g !== g.id || !D.betrag) entwurf(g); return geh('vBuchung'); }
     if (k === 'waehrung') { D.waehrung = D.waehrung === 'EUR' ? stadt().waehrung.code : 'EUR'; D.kurs = ''; return anders(); }
     if (k === 'privat') { D.privat = !D.privat; return anders(); }
     if (k === 'ort') { D.ortTeilen = !D.ortTeilen; return anders(); }
@@ -254,10 +266,15 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     if (k === 'loeschen' && sicher(b, 'Alles für alle löschen? Nochmal tippen')) return netz(b, () => loeschen(g));
   }
   for (const v of Object.keys(TITEL)) $(v).onclick = klick;
-  $('vBuchung').onsubmit = e => { e.preventDefault(); sichere(); };
-  $('vBuchung').oninput = e => { const k = { bBetrag: 'betrag', bNotiz: 'notiz', bTag: 'tag', bZeit: 'zeit', bKurs: 'kurs' }[e.target.id]; if (k) { D[k] = e.target.value; halte(); info(); } };
+  $('kasseKnopf').addEventListener('click', () => { tippen = true; });
+  for (const v of ['vKasse', 'vBuchung']) {
+  $(v).onsubmit = e => { e.preventDefault(); sichere(); };
+  $(v).oninput = e => { const k = { bBetrag: 'betrag', bNotiz: 'notiz', bTag: 'tag', bZeit: 'zeit', bKurs: 'kurs' }[e.target.id]; if (!k) return;
+    if (k === 'betrag' && !D.betrag && !D.id && !D.quelle) { entwurf(lade(D.g), { notiz: D.notiz }); buchungTeile(); } // Zeit und Ort gelten ab der ersten Ziffer
+    D[k] = e.target.value; halte(); info(); };
   // Antippen eines Knopfs darf die Tastatur nicht schließen
-  for (const t of ['pointerdown', 'mousedown']) $('vBuchung').addEventListener(t, e => { if (e.target.closest('button')) e.preventDefault(); });
+  for (const t of ['pointerdown', 'mousedown']) $(v).addEventListener(t, e => { if (e.target.closest('#bForm button')) e.preventDefault(); });
+  }
   $('vGruppe').onchange = e => { const id = e.target.dataset.name, n = nameOk(e.target.value), g = aktiv(); if (!id) return; if (!n) { e.target.value = g.personen[id].name; return; } aendere(g.id, x => { x.personen[id].name = n; x.personen[id].offen = 1; }); abgleich(); };
   addEventListener('online', () => abgleich()); addEventListener('offline', () => { fehler = 'Kein Netz'; stand(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) abgleich(); });
@@ -265,7 +282,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   abgleich();
 
   return {
-    zeichne, titel: v => TITEL[v] || '',
+    zeichne, titel: v => TITEL[v] || '', schnell: () => { tippen = true; geh('vKasse'); },
     einladung: t => { wartend = R.codeAus(t); if (!wartend) return false; if (ids().includes(wartend)) { merke('gruppe', wartend); wartend = ''; } else if (ids().length) { geh('vGruppe'); neuDabei = true; $('vGruppe').innerHTML = anfang(true); return true; } geh('vKasse'); return true; },
     /* Für die Karte: privat ganz, sonst nur der eigene Anteil */
     ausgaben: () => ids().flatMap(id => { const g = lade(id); return liste(g).filter(e => !e.weg && e.typ === 'ausgabe' && e.fuer.includes(g.ich)).map(e => ({ id: e.id, tag: e.tag, zeit: e.zeit, betrag: Math.round(e.betrag / e.fuer.length) / 100, waehrung: e.waehrung, kurs: e.kurs, art: e.kat, notiz: e.notiz, lat: e.lat, lon: e.lon, korrigiert: false, genau: null, euro: R.anteile(e).get(g.ich) / 100, teil: e.privat ? '' : `Dein Anteil von ${original(e)}, gezahlt von ${nameIn(g)(e.zahler)}` })); }),

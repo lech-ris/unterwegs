@@ -609,6 +609,7 @@ function zeichneMehr() {
   <div id="hotelBox"><h2>Hotel</h2><p class="mut">${h ? (h.halt ? 'Gespeichert: bei ' + esc(ort(stadt, h.halt)?.name) : 'Gespeichert als Standort, nur auf diesem Handy.') : 'Am einfachsten direkt im Hotel antippen. Bleibt nur auf diesem Handy.'}</p><div class="zeile"><button data-h="hier">Ich bin im Hotel</button><button data-h="halt">Nächste Station wählen</button></div>${h ? '<div class="zeile"><button data-h="weg">Hotel entfernen</button></div>' : ''}</div>
   <h2>Wechselkurs</h2><div class="zeile"><input id="kurs" inputmode="decimal" autocomplete="off" aria-label="${esc(stadt.waehrung.code)} für 1 Euro" placeholder="${esc(stadt.waehrung.code)} für 1 Euro" value="${k ? String(k.rate).replace('.', ',') : ''}"><button data-kurs>Tageskurs holen</button></div><p class="mut">${k ? esc(stadt.waehrung.code) + ' für 1 Euro, ' + (k.hand ? 'von Hand' : 'Tageskurs') + ' vom ' + new Date(k.am).toLocaleDateString('de-DE') : 'Ohne Kurs zeigt die App nur ' + esc(stadt.waehrung.code) + '.'}</p>
   <h2>Anzeige</h2><select id="farbWahl" aria-label="Hell oder dunkel">${[['auto', 'Wie das Handy'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map(([k, t]) => `<option value="${k}" ${lies('farbe', 'auto') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+  ${B && !/iPhone|iPad|iPod/.test(navigator.userAgent) ? '<h2>Schnelllink zur Kasse</h2><div class="zeile"><a class="haupt zweit" href="kasse/">Eigenes Symbol anlegen</a></div><p class="mut">Öffnet vom Startbildschirm direkt die Betragseingabe. Nur für Android.</p>' : ''}
   <h2>Weitergeben</h2><div class="zeile"><button data-app>App an Mitreisende schicken</button></div>
   <h2>Auf den Startbildschirm</h2><p class="mut">Android, Chrome: Menü mit den drei Punkten, dann „App installieren“ oder „Zum Startbildschirm“.<br>iPhone, Safari: Teilen, dann „Zum Home-Bildschirm“.<br>Einmal mit Internet öffnen, bis oben „offline bereit“ steht.</p>
   ${staedte.length > 1 ? `<h2>Stadt</h2><select id="stadtWahl">${staedte.map(s => `<option value="${esc(s.id)}" ${s.id === stadt.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
@@ -656,6 +657,7 @@ async function lade() {
   try { marken = await M.alle(); } catch { /* privater Modus: App läuft ohne eigene Orte */ }
   history.replaceState(null, ''); zeige('vStart'); gpsAn(); kompass(false); holeKurs();
   const ein = location.hash; if (B && ein.includes('gruppe=')) { history.replaceState(null, '', location.pathname + location.search); B.einladung(ein); }
+  if (B && p.has('kasse')) { history.replaceState(null, '', location.pathname); B.schnell(); }
   const nach = p.get('nach'); if (nach) { history.replaceState(null, '', location.pathname); los(nach); }
 }
 lade().catch(() => { $('meldung').textContent = 'Die Stadtdaten konnten nicht geladen werden. Bitte mit Internet neu öffnen.'; $('meldung').classList.remove('hide'); });
