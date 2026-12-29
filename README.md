@@ -20,7 +20,8 @@ Statische Web-App ohne Server, ohne Anmeldung, ohne Build. Läuft nach dem erste
 | `gruppe.js` | Anteile, Salden, Ausgleichszahlungen, Gruppencode. Ohne Oberfläche und Netz |
 | `wolke.js`, `firebase-config.js` | Firebase über REST, Zugang zum Projekt |
 | `firestore.rules` | Zugriffsregeln, von Hand in der Firebase-Konsole veröffentlichen |
-| `sw.js` | Offline-Speicher |
+| `sw.js` | Offline-Speicher und Update |
+| `version.json` | Prüfsummen und Stand, von `version.mjs` erzeugt. **Vor jedem Commit `npm test` ausführen und die Datei mit einchecken, sonst kommt das Update auf keinem Handy an.** |
 
 ## Entwickeln
 

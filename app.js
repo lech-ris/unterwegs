@@ -637,7 +637,7 @@ function zeichneMehr() {
   <h2>Weitergeben</h2><div class="zeile"><button data-app>App an Mitreisende schicken</button></div>
   <h2>Auf den Startbildschirm</h2><p class="mut">Android, Chrome: Menü mit den drei Punkten, dann „App installieren“ oder „Zum Startbildschirm“.<br>iPhone, Safari: Teilen, dann „Zum Home-Bildschirm“.<br>Einmal mit Internet öffnen, bis oben „offline bereit“ steht.</p>
   ${staedte.length > 1 ? `<h2>Stadt</h2><select id="stadtWahl">${staedte.map(s => `<option value="${esc(s.id)}" ${s.id === stadt.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
-  <h2>Version</h2><p class="mut">${version ? 'Stand ' + version.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr' : 'Stand nicht lesbar'}</p><div class="zeile"><button data-update>Nach Update suchen</button></div>
+  <h2>Version</h2><p id="stand" class="mut">${version ? 'Stand ' + version.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr' : 'Stand nicht lesbar'}</p><div class="zeile"><button data-update>Jetzt aktualisieren</button></div>
   <h2>Gut zu wissen</h2><ul class="mut" style="padding-left:20px">${stadt.hinweise.map(x => `<li>${esc(x)}</li>`).join('')}<li>Dein Standort bleibt auf dem Handy. Erst „Google Maps öffnen“ führt zu Google.</li><li>Private Ausgaben bleiben auf diesem Handy. Niemand sonst sieht sie, auch nicht, wenn du die App weitergibst.</li>${B ? '<li>Was du in der Kasse für die Gruppe einträgst, liegt bei Google Firebase und ist für alle in der Gruppe sichtbar.</li>' : ''}</ul>
   <details><summary>Preisquellen</summary><table>${Object.values(stadt.tarife).filter(t => t.typ !== 'offen').map(t => `<tr><td>${esc(t.name)}</td><td>${tarifText(t)}</td><td>${t.quelle ? `<a href="${esc(t.quelle.url)}" target="_blank" rel="noopener">${esc(t.quelle.name)}</a>` : 'Richtwert, nicht beim Betreiber belegt'}</td></tr>`).join('')}</table></details>
   <details><summary>Lagedaten und Lizenz</summary><p class="mut">${esc(stadt.geodaten.text)}, ${esc(stadt.geodaten.lizenz)}, Stand ${new Date(stadt.geodaten.stand).toLocaleDateString('de-DE')}. <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">Lizenz</a>, <a href="${stadt.geodaten.quelle}" target="_blank" rel="noopener">Quelle</a>, <a href="staedte/${stadt.id}.json">Datendatei</a>.</p></details>`;
@@ -689,20 +689,29 @@ async function lade() {
 }
 lade().catch(() => { $('meldung').textContent = 'Die Stadtdaten konnten nicht geladen werden. Bitte mit Internet neu öffnen.'; $('meldung').classList.remove('hide'); });
 /* Update: Der Hintergrunddienst meldet, sobald neue Dateien vollständig geladen sind. Neu gestartet wird nur auf Tipp. */
-fetch('app.js').then(r => { const t = Date.parse(r.headers.get('last-modified')); if (t) { version = new Date(t); if (ansicht === 'vMehr') zeichneMehr(); } }).catch(() => {});
-let gesucht = Date.now(), laut = false;
+const update = { am: null, zeit: 0, laut: false, uhr: 0 };
+const eigenerStand = fetch('version.json').then(r => r.json()).then(v => { update.am = v.am; version = new Date(v.am); if (ansicht === 'vMehr') zeichneMehr(); }).catch(() => {});
 async function sucheUpdate(tipp) {
+  const da = $('neu').classList.contains('hide'); if (tipp && !da) return ladeNeu();
   if (!navigator.serviceWorker?.controller) return tipp && location.reload();
-  gesucht = Date.now(); laut = !!tipp; if (tipp) toast('Suche Update');
+  clearTimeout(update.uhr); update.zeit = Date.now(); if (tipp) { update.laut = true; toast('Suche Update, das kann bei schwachem Netz dauern'); }
   navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {});
   navigator.serviceWorker.controller.postMessage('suche');
 }
+// Eine angefangene Eingabe geht beim Neuladen verloren, deshalb erst speichern lassen
+const offeneEingabe = () => [...document.querySelectorAll('main:not(.hide):not(#vSuche):not(#vMehr) :is(textarea,input:not([type=checkbox],[type=radio],[type=file],[type=search]))')].some(e => e.offsetParent && e.value !== e.defaultValue);
+const ladeNeu = () => offeneEingabe() ? toast('Bitte erst deine Eingabe speichern, dann aktualisieren') : location.reload();
+$('neu').onclick = ladeNeu;
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.addEventListener('message', e => {
-    if (e.data === 'neu') $('neu').classList.remove('hide'); else if (laut) toast(e.data === 'gleich' ? 'Du hast die neueste Version' : 'Keine Verbindung, bitte später noch einmal');
-    if (e.data !== 'neu') laut = false;
+  navigator.serviceWorker.addEventListener('message', async e => {
+    await eigenerStand; const { ok, am } = e.data, neu = !!am && am !== update.am;
+    if (neu) { $('toast').classList.add('hide'); $('neu').classList.remove('hide'); }
+    else if (update.laut) toast(ok ? 'Du hast die neueste Version' : 'Netz zu schwach. Ich versuche es weiter, solange die App offen ist');
+    update.laut = false;
+    if (!ok && !neu) update.uhr = setTimeout(() => sucheUpdate(), 30000);
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - gesucht > 6e5) sucheUpdate(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - update.zeit > 6e4) sucheUpdate(); });
+  addEventListener('online', () => sucheUpdate());
+  navigator.serviceWorker.ready.then(() => setTimeout(() => sucheUpdate(), 1500));
 }
-$('neu').onclick = () => location.reload();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { $('offline').textContent = 'offline bereit'; }).catch(() => { $('offline').textContent = 'nur mit Internet'; });
