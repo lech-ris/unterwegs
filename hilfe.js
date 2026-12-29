@@ -2,7 +2,7 @@ import { satz, zahl } from './sprache.js';
 
 /* Hilfe: Notruf, Regeln, Sprache, Zeigebilder, Anleitung. Kennt kein Land, alle Inhalte kommen aus laender/<land>.json. */
 const ANLEITUNG = [
-  ['Den Weg finden', ['Unten „Start“ antippen, dann „Wohin?“ und das Ziel eingeben.', 'Die App zeigt Richtung, Linie, Ausstieg und Preis. „Andere Route“ zeigt weitere Wege.', 'Den Preis rechnet sie für die Personenzahl unter „Mehr“.']],
+  ['Den Weg finden', ['Unten „Start“ antippen, dann „Wohin?“ und das Ziel eingeben.', 'Die App zeigt Richtung, Linie, Ausstieg und Preis. „Andere Route“ zeigt weitere Wege.', 'Den Preis rechnet sie für die Personenzahl unter „Hilfe“, „Einstellungen“.']],
   ['Standort und Richtung', ['Beim ersten Öffnen den Standort erlauben.', 'Der Pfeil zeigt zum nächsten Halt. Antippen schaltet den Kompass ein.', 'Kommt kein Standort: im Handy die Ortung einschalten und dem Browser den Zugriff erlauben.']],
   ['Orte merken', ['Auf der Karte „Hier merken“ antippen oder eine Stelle auswählen.', 'Unter „Orte“ kommen Notiz und Fotos dazu.', 'Orte liegen nur auf diesem Handy. Unter „Orte“ regelmäßig eine Sicherung speichern.']],
   ['Ausgaben auf der Karte', ['Gezeigt werden Ausgaben aus der Reisekasse im selben Browser und dein Anteil an Gruppenausgaben.', 'Auf der Karte „Ausgaben“ einschalten. Der Knopf erscheint, sobald es welche gibt.', 'Oben nach Tag und Art filtern. Der Betrag rechts öffnet die Liste.']],
@@ -46,7 +46,7 @@ export function hilfe({ $, esc, lies, merke, toast, geh, teile, geld, euro, land
     vHilfe() {
       $('vHilfe').innerHTML = `<h2>Notruf in ${esc(L.name)}</h2><div class="notruf">${L.notruf.map(n => `<a href="tel:${n.nummer}">${bild(n.bild)}<span><b>${n.nummer}</b>${esc(n.name)}</span></a>`).join('')}</div>
       <button class="karte" data-standort><b>Meinen Standort durchgeben</b><br><span class="mut" id="woBinIch"></span></button>
-      <div class="kachel2">${[['vBilder', 'framed-picture', 'Zeigebilder', 'Verständigen ohne Worte'], ['vSprechen', 'speech-balloon', 'Sprechen', 'Sätze zum Vorlesen'], ['vZahlen', 'input-numbers', 'Zahlen', 'Beträge auf ' + L.sprache.name], ['vNummern', 'telephone-receiver', 'Wichtige Nummern', 'Botschaft, Karte sperren'], ['vRegeln', 'balance-scale', 'Recht und Regeln', 'Was teuer werden kann'], ['vAnleitung', 'open-book', 'Anleitung', 'So geht die App']].map(([v, b, t, u]) => `<button data-geh="${v}">${bild(b)}<b>${esc(t)}</b><span class="mut">${esc(u)}</span></button>`).join('')}</div>`;
+      <div class="kachel2">${[['vBilder', 'framed-picture', 'Zeigebilder', 'Verständigen ohne Worte'], ['vSprechen', 'speech-balloon', 'Sprechen', 'Sätze zum Vorlesen'], ['vZahlen', 'input-numbers', 'Zahlen', 'Beträge auf ' + L.sprache.name], ['vNummern', 'telephone-receiver', 'Wichtige Nummern', 'Botschaft, Karte sperren'], ['vRegeln', 'balance-scale', 'Recht und Regeln', 'Was teuer werden kann'], ['vAnleitung', 'open-book', 'Anleitung', 'So geht die App'], ['vPlan', 'ferry', 'Fahrpläne', 'Boote und Bahnen'], ['vMehr', 'gear', 'Einstellungen', 'Personen, Hotel, Kurs']].map(([v, b, t, u]) => `<button data-geh="${v}">${bild(b)}<b>${esc(t)}</b><span class="mut">${esc(u)}</span></button>`).join('')}</div>`;
       this.standort();
     },
     standort() {
@@ -82,7 +82,7 @@ export function hilfe({ $, esc, lies, merke, toast, geh, teile, geld, euro, land
     },
     vAnleitung() {
       $('vAnleitung').innerHTML = ANLEITUNG.filter(([t]) => kasse || t !== 'Gruppenkasse').map(([t, s]) => [t, kasse && t === 'Deine Daten' ? [...s, 'Einträge für die Gruppe liegen bei Google Firebase. Alle in der Gruppe sehen sie.'] : s]).map(([t, s], i) => `<details ${i ? '' : 'open'}><summary>${esc(t)}</summary><ol>${s.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>`).join('')
-        + '<details><summary>Quellen und Lizenzen</summary><p class="mut">Zeigebilder: Noto Emoji, © Google Inc., <a href="lizenzen/noto-emoji.txt" target="_blank" rel="noopener">Apache-Lizenz 2.0</a>. Quellen zu Nummern und Regeln stehen direkt beim Eintrag, Kartendaten unter „Mehr“.</p></details>';
+        + '<details><summary>Quellen und Lizenzen</summary><p class="mut">Zeigebilder: Noto Emoji, © Google Inc., <a href="lizenzen/noto-emoji.txt" target="_blank" rel="noopener">Apache-Lizenz 2.0</a>. Quellen zu Nummern und Regeln stehen direkt beim Eintrag, Kartendaten unter „Einstellungen“.</p></details>';
     },
     vTafel() {
       const x = satz(L, karte, wer()), a = karte.antwort;

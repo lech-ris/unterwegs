@@ -54,7 +54,7 @@ Regeln testen (Java 21, `firebase-tools` 15): `npx firebase-tools@15 emulators:s
 ## Neue Stadt
 
 1. `staedte/<id>.json` nach dem Muster von Bangkok anlegen.
-2. In `staedte/liste.json` und in `FILES` in `sw.js` eintragen. Ab zwei Städten erscheint die Auswahl unter „Mehr“.
+2. In `staedte/liste.json` und in `FILES` in `sw.js` eintragen. Ab zwei Städten erscheint die Auswahl unter „Hilfe“, „Einstellungen“.
 
 Tarifarten: `fest`, `stationen`, `zonen` (Kern, Verlängerung, Deckel), `abschnitte`, `paar`, `spanne`, `offen`. `ca: true` heißt: nicht beim Betreiber belegt. Unbekannte Preise bleiben `offen` und erscheinen als „Preis vor Ort“.
 

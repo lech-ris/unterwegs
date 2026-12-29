@@ -38,9 +38,9 @@ const pfeil = g => `<button class="pfeil" data-kompass aria-label="Richtung ${hi
 function zeige(v) {
   ansicht = v;
   for (const e of document.querySelectorAll('main')) e.classList.toggle('hide', e.id !== v);
-  for (const b of $('fuss').children) b.classList.toggle('an', b.dataset.v === (H?.titel(v) ? 'vHilfe' : B?.titel(v) ? 'vKasse' : v === 'vPlan' && B ? 'vMehr' : v));
+  for (const b of $('fuss').children) b.classList.toggle('an', b.dataset.v === (H && (H.titel(v) || v === 'vMehr' || v === 'vPlan') ? 'vHilfe' : B?.titel(v) ? 'vKasse' : v));
   $('zurueck').classList.toggle('hide', v === 'vStart');
-  $('titel').textContent = v === 'vRoute' ? ziel.name : v === 'vMarke' ? 'Mein Ort' : v === 'vOrte' ? 'Meine Orte' : v === 'vSuche' ? (suchFuer === 'start' ? 'Start wählen' : suchFuer === 'hotel' ? 'Halt beim Hotel' : 'Wohin?') : H?.titel(v) || B?.titel(v) || stadt.name;
+  $('titel').textContent = v === 'vRoute' ? ziel.name : v === 'vMehr' ? 'Einstellungen' : v === 'vPlan' ? 'Fahrpläne' : v === 'vMarke' ? 'Mein Ort' : v === 'vOrte' ? 'Meine Orte' : v === 'vSuche' ? (suchFuer === 'start' ? 'Start wählen' : suchFuer === 'hotel' ? 'Halt beim Hotel' : 'Wohin?') : H?.titel(v) || B?.titel(v) || stadt.name;
   scrollTo(0, 0);
   if (v === 'vStart') zeichneStart(); if (v === 'vKarte') zeichneKarte(); if (v !== 'vKarte') { setzen = null; if (!karteOffen || punkt) blattZu(); } if (v === 'vOrte') zeichneOrte(); if (v === 'vMarke') zeichneMarke(); if (v === 'vPlan') zeichnePlan(); if (v === 'vMehr') zeichneMehr(); H?.zeichne(v); B?.zeichne(v);
 }
@@ -604,7 +604,7 @@ function zeichnePlan() {
 /* Mehr */
 function zeichneMehr() {
   const h = lies(sk('hotel'), null), k = lies('kurs:' + stadt.waehrung.code, null);
-  $('vMehr').innerHTML = `${B ? '<div class="zeile"><button data-plan>Fahrpläne und Linien</button></div>' : ''}
+  $('vMehr').innerHTML = `
   <h2>Personen</h2><div class="zeile"><button data-p="-1" aria-label="Weniger">−</button><div class="karte" style="text-align:center;margin:0" id="pZahl">${personen()}</div><button data-p="1" aria-label="Mehr">+</button></div>
   <div id="hotelBox"><h2>Hotel</h2><p class="mut">${h ? (h.halt ? 'Gespeichert: bei ' + esc(ort(stadt, h.halt)?.name) : 'Gespeichert als Standort, nur auf diesem Handy.') : 'Am einfachsten direkt im Hotel antippen. Bleibt nur auf diesem Handy.'}</p><div class="zeile"><button data-h="hier">Ich bin im Hotel</button><button data-h="halt">Nächste Station wählen</button></div>${h ? '<div class="zeile"><button data-h="weg">Hotel entfernen</button></div>' : ''}</div>
   <h2>Wechselkurs</h2><div class="zeile"><input id="kurs" inputmode="decimal" autocomplete="off" aria-label="${esc(stadt.waehrung.code)} für 1 Euro" placeholder="${esc(stadt.waehrung.code)} für 1 Euro" value="${k ? String(k.rate).replace('.', ',') : ''}"><button data-kurs>Tageskurs holen</button></div><p class="mut">${k ? esc(stadt.waehrung.code) + ' für 1 Euro, ' + (k.hand ? 'von Hand' : 'Tageskurs') + ' vom ' + new Date(k.am).toLocaleDateString('de-DE') : 'Ohne Kurs zeigt die App nur ' + esc(stadt.waehrung.code) + '.'}</p>
@@ -626,7 +626,6 @@ $('vMehr').onclick = e => {
   if (b.dataset.h === 'halt') sucheAuf('hotel');
   if (b.dataset.h === 'weg') { localStorage.removeItem(K + sk('hotel')); zeichneMehr(); }
   if ('kurs' in b.dataset) holeKurs(true);
-  if ('plan' in b.dataset) geh('vPlan');
   if ('app' in b.dataset) teile('Unterwegs in ' + stadt.name + ': Richtung, Weg und Preis', adresse(''));
 };
 async function holeKurs(tipp) {
@@ -646,12 +645,13 @@ async function lade() {
     const [land, b] = await Promise.all([stadt.landDatei, 'bilder.json'].map(async f => (await fetch(f)).json()));
     H = hilfe({ $, esc, lies, merke, toast, geh, teile, geld, euro, land, bilder: b.bilder, kasse: !!firebase, pos: () => pos, naheHalt: () => { const n = !weitWeg() && nahe(stadt, pos, 12, 2000).find(x => !x.drueben); return n ? n.h.name : ''; } });
   }
-  $('hilfeKnopf').classList.toggle('hide', !H);
+  // Fahrpläne und Einstellungen sind Kacheln in der Hilfe. Ohne Landesdaten gibt es keine Hilfe, dann stehen sie unten.
+  $('hilfeKnopf').classList.toggle('hide', !H); $('planKnopf').classList.toggle('hide', !!H); $('mehrKnopf').classList.toggle('hide', !!H);
   if (firebase) {
     B = kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config: firebase, stadt: () => stadt, pos: () => pos, reisekasse: () => G.ausgaben(lieseReisekasse()), neuGezeichnet: kasseNeu,
       // Selbst eingetragener Kurs zuerst, dann der aus der Reisekasse, dann der Tageskurs
       kurs: c => { const k = lies('kurs:' + c, null); let r = null; if (c === 'THB' && !k?.hand) try { r = JSON.parse(localStorage.getItem('reisekasse:set'))?.rate; } catch { /* keine Reisekasse */ } return r > 0 ? r : k?.rate; } });
-    $('kasseKnopf').classList.remove('hide'); $('planKnopf').classList.add('hide'); // sieben Knöpfe passen nicht, Fahrpläne stehen dann unter Mehr
+    $('kasseKnopf').classList.remove('hide');
   }
   try { marken = await M.alle(); } catch { /* privater Modus: App läuft ohne eigene Orte */ }
   history.replaceState(null, ''); zeige('vStart'); gpsAn(); kompass(false); holeKurs();
