@@ -137,11 +137,9 @@ function zeichneHier() {
   if (weitWeg()) { box.innerHTML = `<div class="mut">Du bist gerade nicht in ${esc(stadt.name)}.</div><strong>Routen kannst du trotzdem planen</strong>`; return; }
   const L = nahe(stadt, pos, 12, 8000).filter(x => !x.drueben), n = pos.wasser ? L.find(x => x.h.art === 'boot') : L[0], steg = L.find(x => x.h.art === 'boot' && x.m <= (pos.wasser ? 3000 : 250)), alt = (Date.now() - pos.t) / 1000;
   const stand = alt < 20 ? 'gerade eben' : alt < 90 ? 'vor 1 Min.' : `vor ${Math.round(alt / 60)} Min.`;
-  box.innerHTML = `<div class="neben"><div><div class="mut">Du bist hier (± ${m(pos.acc)}, ${stand})</div>${n ? `<strong>${esc(n.h.name)}</strong><div class="mut">${pos.wasser ? 'Du bist auf dem Fluss. Nächster Anleger' : n.h.art === 'boot' ? 'Bootsanleger' : 'Bahnstation'}, ${m(n.m)} Luftlinie</div>` : '<strong>Kein Halt in der Nähe</strong>'}</div>${n ? pfeil(peilung(pos, n.h)) : ''}</div>${pos.acc > 200 ? '<div class="warn">Standort ist noch ungenau.</div>' : ''}`;
-  if (steg) {
-    const z = abfahrten(N, steg.id, uhr(stadt)).filter(x => x.stand === 'jetzt' || x.stand === 'unklar').length;
-    box.innerHTML += `<div class="boote"><button data-boote aria-expanded="${booteAuf}"><span><b>Boote ab ${esc(steg.h.name)}</b><span class="mut">${z ? z + (z === 1 ? ' Verbindung fährt gerade' : ' Verbindungen fahren gerade') : 'gerade keine Abfahrt'}</span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${booteAuf ? bootsTafel(steg.id) : ''}</div>`;
-  }
+  // Am Anleger klappt ein Tipp auf den Standort die Boote auf, zugeklappt verrät das nur der kleine Pfeil
+  const wo = `<span class="mut">Du bist hier (± ${m(pos.acc)}, ${stand})</span>${n ? `<strong>${esc(n.h.name)}</strong><span class="mut">${pos.wasser ? 'Du bist auf dem Fluss. Nächster Anleger' : n.h.art === 'boot' ? 'Bootsanleger' : 'Bahnstation'}, ${m(n.m)}${steg ? '' : ' Luftlinie'}${steg ? ' <span class="auf">Boote <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>' : ''}</span>` : '<strong>Kein Halt in der Nähe</strong>'}`;
+  box.innerHTML = `<div class="neben">${steg ? `<button class="wo" data-boote aria-expanded="${booteAuf}">${wo}</button>` : `<div class="wo">${wo}</div>`}${n ? pfeil(peilung(pos, n.h)) : ''}</div>${pos.acc > 200 ? '<div class="warn">Standort ist noch ungenau.</div>' : ''}${steg && booteAuf ? `<div class="boote">${steg.id === n.id ? '' : `<b>Boote ab ${esc(steg.h.name)}, ${m(steg.m)}</b>`}${bootsTafel(steg.id)}</div>` : ''}`;
 }
 $('hier').onclick = e => { if (e.target.closest('[data-boote]')) { booteAuf = !booteAuf; return zeichneHier(); } if (e.target.closest('[data-gps]')) { gpsAus(); gpsFehler = ''; gpsAn(); zeichneHier(); } };
 function zeichneZiele() {
