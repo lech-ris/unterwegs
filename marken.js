@@ -4,8 +4,17 @@ export const ARTEN = {
   cafe: { name: 'Café, Bar', bild: '☕', farbe: '#8a5a2b' },
   shop: { name: 'Shop', bild: '🛍️', farbe: '#7a3fd0' },
   sehen: { name: 'Sehenswert', bild: '📷', farbe: '#d86a00' },
+  hotel: { name: 'Hotel', bild: '🏨', farbe: '#1f62c9' },
   sonst: { name: 'Sonstiges', bild: '📍', farbe: '#0b7a6b' },
 };
+
+/* Unterkunft: so eingeordnet oder selbst angelegt und so benannt. Aus Google geholte Orte (Kennung g…) zählen nur mit Einordnung. */
+export const istHotel = o => o.art === 'hotel' || o.art === 'sonst' && !o.id.startsWith('g') && /hotel|hostel|guest ?house|unterkunft/i.test(o.name);
+/* Genau eins ist aktuell: das gewählte, sonst das zuletzt angelegte. 'keins' heißt, das Hotel ist nur als Standort gespeichert. */
+export function aktuellesHotel(l, gewaehlt) {
+  const h = l.filter(istHotel); if (gewaehlt === 'keins') return null;
+  return h.find(o => o.id === gewaehlt) || h.reduce((a, b) => !a || b.am > a.am ? b : a, null);
+}
 
 /* Speicher */
 let offen;

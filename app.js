@@ -149,6 +149,7 @@ function zeichneZiele() {
   const l = [...new Set([...oft, ...stadt.schnellziele])].slice(0, 8); // mit Hotel 3 x 3
   const knapp = n => n.split(' / ')[0].replace(/( BKK| Road| House|-Markt)$/, '');
   $('ziele').innerHTML = `${lies(sk('hotel'), null) ? '<button data-hotel>Hotel</button>' : '<button data-hotel aria-label="Hotel festlegen">+ Hotel</button>'}` + l.map(k => `<button data-ziel="${esc(k)}" ${knapp(ort(stadt, k).name).length > 11 ? 'class="eng" ' : ''}aria-label="${esc(ort(stadt, k).name)}">${esc(knapp(ort(stadt, k).name))}</button>`).join('');
+  const f = hotelFrage(); if (f) $('ziele').innerHTML += `<div class="karte frage"><b>Ist „${esc(f.name)}“ jetzt dein Hotel?</b><div class="zeile"><button data-hja="${f.id}">Ja</button><button data-hnein>Nein</button></div></div>`;
 }
 function zeichneNahe() {
   const l = pos && !weitWeg() ? nahe(stadt, pos, 6, 5000) : [];
@@ -159,8 +160,29 @@ $('wohin').onclick = () => sucheAuf('ziel');
 $('ziele').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.ziel) return los(b.dataset.ziel);
+  if (b.dataset.hja) { setzeHotel(marken.find(o => o.id === b.dataset.hja)); return zeichneZiele(); }
+  if ('hnein' in b.dataset) { if (lies(sk('hotelOrt'), null)) merke(sk('hotelNein'), neuestesHotel().id); else hotelAusStandort(lies(sk('hotel'), {}).halt ? 1500 : 200); return zeichneZiele(); }
   const h = lies(sk('hotel'), null); if (h) los(h); else hotelWahl();
 };
+/* Hotels unter „Orte“: nur eins ist aktuell, frühere bleiben grau stehen */
+const hotels = () => marken.filter(o => hatOrt(o) && inStadt(o) && M.istHotel(o));
+const jetztHotel = () => M.aktuellesHotel(hotels(), lies(sk('hotelOrt'), null));
+const frueher = o => !!o.id && M.istHotel(o) && hatOrt(o) && inStadt(o) && jetztHotel()?.id !== o.id;
+const artVon = o => M.ARTEN[M.istHotel(o) ? 'hotel' : o.art];
+const hotelPunkt = () => { const h = lies(sk('hotel'), null); return h?.halt ? ort(stadt, h.halt) : h; };
+function setzeHotel(o) { merke(sk('hotelOrt'), o.id); merke(sk('hotelNein'), neuestesHotel().id); merke(sk('hotel'), { name: 'Hotel', lat: o.lat, lon: o.lon }); toast('„' + o.name + '“ ist jetzt dein Hotel'); }
+const neuestesHotel = () => M.aktuellesHotel(hotels(), null);
+/* Standort als Hotel gespeichert: Liegt er bei einem Ort, ist dieser aktuell, sonst keiner */
+function hotelAusStandort(umkreis = 200) {
+  const h = hotelPunkt(), n = hatOrt(h) && hotels().map(o => ({ o, m: meter(o, h) })).sort((a, b) => a.m - b.m)[0];
+  merke(sk('hotelOrt'), n && n.m < umkreis ? n.o.id : 'keins'); merke(sk('hotelNein'), neuestesHotel()?.id ?? null);
+}
+/* Kam unter „Orte“ ein neueres Hotel dazu oder zeigt der Schnellknopf „Hotel“ woandershin, einmal nachfragen */
+function hotelFrage() {
+  const n = neuestesHotel(), wahl = lies(sk('hotelOrt'), null), h = hotelPunkt(); if (!n || n.id === lies(sk('hotelNein'), null)) return null;
+  if (wahl) return n.id !== jetztHotel()?.id ? n : null;
+  return hatOrt(h) && meter(n, h) > (lies(sk('hotel'), {}).halt ? 1500 : 200) ? n : null;
+}
 function hotelWahl() {
   geh('vMehr'); $('hotelBox').scrollIntoView({ block: 'center' });
 }
@@ -181,7 +203,7 @@ $('q').oninput = zeichneTreffer;
 $('q').onkeydown = e => { if (e.key === 'Enter' && $('q').value.trim()) $('treffer').querySelector('[data-k]')?.click(); };
 $('treffer').onclick = e => {
   const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
-  if (suchFuer === 'hotel') { const o = k.startsWith('marke:') && ortVon(k); merke(sk('hotel'), o ? { name: 'Hotel', lat: o.lat, lon: o.lon } : { halt: k }); toast('Hotel gespeichert'); history.replaceState({ v: 'vStart' }, ''); return zeige('vStart'); }
+  if (suchFuer === 'hotel') { const o = k.startsWith('marke:') && ortVon(k); merke(sk('hotel'), o ? { name: 'Hotel', lat: o.lat, lon: o.lon } : { halt: k }); if (o) hotelAusStandort(); toast('Hotel gespeichert'); history.replaceState({ v: 'vStart' }, ''); return zeige('vStart'); }
   if (suchFuer === 'start') { start = k === 'hier' ? null : ortVon(k); schritt = 0; history.replaceState({ v: 'vRoute' }, ''); rechne(); return zeige('vRoute'); }
   los(k);
 };
@@ -355,9 +377,9 @@ function male() {
   for (const g of geldGruppen) { const s = G.summe(g.l, kursHier()); g.t = s.ohneKurs === g.l.length ? 'ohne Kurs' : euroKurz(s.euro); g.w = g.t.length * 7.5 + 18; belegt.push([g.x - g.w / 2 - 2, g.y - 16, g.x + g.w / 2 + 2, g.y + 16]); }
   const frei = (...n) => !n.some(b => belegt.some(c => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1])) && belegt.push(...n);
   // Name neben das Zeichen: rechts, sonst links, darunter oder darüber, je nachdem wo Platz ist
-  const wort = (x, y, t, art = '') => {
+  const wort = (x, y, t, art = '', ab = 10) => {
     const b = t.length * 7 + 3;
-    for (const [k, dx, dy, an] of [[[x + 9, y - 9, x + 9 + b, y + 9], 10, 4, 'start'], [[x - 9 - b, y - 9, x - 9, y + 9], -10, 4, 'end'], [[x - b / 2, y + 8, x + b / 2, y + 24], 0, 20, 'middle'], [[x - b / 2, y - 24, x + b / 2, y - 8], 0, -12, 'middle']])
+    for (const [k, dx, dy, an] of [[[x + ab - 1, y - 9, x + ab - 1 + b, y + 9], ab, 4, 'start'], [[x - ab + 1 - b, y - 9, x - ab + 1, y + 9], -ab, 4, 'end'], [[x - b / 2, y + 8, x + b / 2, y + 24], 0, 20, 'middle'], [[x - b / 2, y - 24, x + b / 2, y - 8], 0, -12, 'middle']])
       if (k[0] > 0 && k[2] < sicht.w && frei(k)) { text.push(`<text x="${x + dx}" y="${y + dy}" text-anchor="${an}" class="${art}">${esc(t)}</text>`); return true; }
     return false;
   };
@@ -375,18 +397,22 @@ function male() {
   // Zuerst die Halte der gewählten Route, dann die Anleger: am Wasser zählt der Name am Steg
   const amWeg = new Set(weg.length ? liste[wahl].schritte.flatMap(s => s.art === 'fahrt' ? [s.von.id, s.nach.id] : s.art === 'bord' ? [s.nach.id] : []) : []);
   for (const { id, h, p: [x, y] } of reihen) if (amWeg.has(id)) wort(x, y, mitNummer(h), 'ort');
+  // Hotel nur als Standort gespeichert: ohne eigenen Ort wäre das aktuelle Hotel sonst unsichtbar
+  const nurPunkt = lies(sk('hotelOrt'), null) === 'keins' && hatOrt(lies(sk('hotel'), null)) ? [{ id: '', name: 'Mein Hotel', art: 'hotel', lat: lies(sk('hotel'), null).lat, lon: lies(sk('hotel'), null).lon }] : [];
+  const meine = lies('meine', true) ? [...marken.filter(o => hatOrt(o)).sort((a, b) => frueher(b) - frueher(a)), ...nurPunkt].map(o => ({ o, p: P(o) })).filter(x => drin(x.p)) : [];
+  // Eigene Orte: erst alle Nadeln freihalten, dann ihre Namen, aktuelle vor früheren
+  if (m <= 25) for (const { p: [x, y] } of meine) belegt.push([x - 13, y - 31, x + 13, y + 2]);
+  if (m < 18) for (const { o: k, p: [x, y] } of [...meine].reverse()) wort(x, y - 17, k.name, frueher(k) ? 'grau' : 'ort', 14);
   if (m < 40) for (const { id, h, p: [x, y] } of reihen) if (h.art === 'boot' && !amWeg.has(id)) (m < 26 && wort(x, y, mitNummer(h), 'steg')) || nummer(h) && wort(x, y, nummer(h), 'steg');
   for (const { z, p: [x, y] } of orte) {
     if (z.art === 'flughafen') o += `<circle cx="${x}" cy="${y}" r="14" fill="#2563eb" stroke="#fff" stroke-width="2"/><path transform="translate(${x - 9} ${y - 9}) scale(.75)" fill="#fff" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>`;
     else o += `<path transform="translate(${x} ${y}) scale(${m > 45 ? .5 : m > 25 ? .7 : m > 13 ? .85 : 1})" d="M0 -9l2.6 5.7 6.2.7-4.6 4.2 1.3 6.1-5.5-3.1-5.5 3.1 1.3-6.1-4.6-4.2 6.2-.7z" fill="#ff4f00" style="stroke:var(--kbg)" stroke-width="1.5"/>`;
     if (z.art === 'flughafen') { belegt.push([x - 15, y - 15, x + 15, y + 15]); wort(x + 6, y, z.name, 'ort'); } else if (sicht.mpp < 18) wort(x, y, z.name, 'ort');
   }
-  const meine = lies('meine', true) ? marken.filter(o => hatOrt(o)).map(o => ({ o, p: P(o) })).filter(x => drin(x.p)) : [];
   for (const { o: k, p: [x, y] } of meine) {
-    const a = M.ARTEN[k.art];
-    if (m > 25) { o += `<circle cx="${x}" cy="${y}" r="4.5" fill="${a.farbe}" stroke="#fff" stroke-width="1.5"/>`; continue; }
-    o += `<path d="M${x} ${y}l-6-8a12 12 0 1 1 12 0z" fill="${a.farbe}" stroke="#fff" stroke-width="1.5"/><circle cx="${x}" cy="${y - 18}" r="9" fill="#fff"/><text class="bild" x="${x}" y="${y - 14}" text-anchor="middle">${a.bild}</text>`;
-    belegt.push([x - 13, y - 31, x + 13, y + 2]); if (m < 14) wort(x + 5, y - 17, k.name, 'ort');
+    const a = artVon(k), alt = frueher(k), f = alt ? '#8b9198' : a.farbe;
+    if (m > 25) { o += `<circle cx="${x}" cy="${y}" r="${alt ? 3.5 : 4.5}" fill="${f}" stroke="#fff" stroke-width="1.5"/>`; continue; }
+    o += `<g${alt ? ' class="alt"' : ''}><path d="M${x} ${y}l-6-8a12 12 0 1 1 12 0z" fill="${f}" stroke="#fff" stroke-width="1.5"/><circle cx="${x}" cy="${y - 18}" r="9" fill="#fff"/><text class="bild" x="${x}" y="${y - 14}" text-anchor="middle">${a.bild}</text></g>`;
   }
   if (m < 32) for (const { id, h, p: [x, y] } of reihen) if (h.art !== 'boot' && !amWeg.has(id) && bahnFarben(id).length > 1) wort(x, y, h.name);
   if (m < 14) for (const { id, h, p: [x, y] } of reihen) if (h.art !== 'boot' && !amWeg.has(id) && bahnFarben(id).length < 2) wort(x, y, h.name);
@@ -453,7 +479,7 @@ function haltKarte(id, hin) {
   if (id.startsWith('marke:')) {
     const o = marken.find(o => 'marke:' + o.id === id); if (!o) return;
     if (hin) { [sicht.x, sicht.y] = xy(o); sicht.mpp = 5; male(); }
-    blatt(`<div class="neben"><div><b>${esc(o.name)}</b><div class="mut">${M.ARTEN[o.art].bild} ${M.ARTEN[o.art].name}, ${esc(o.liste)}</div></div>${o.bild ? `<img class="mini" src="${o.bild}" alt="">` : ''}</div>${o.notiz ? `<p class="notiz">${esc(o.notiz)}</p>` : ''}<div class="zeile"><button data-offen="${o.id}">Öffnen</button>${inStadt(o) ? `<button data-hin="${id}">Hierhin</button>` : ''}</div>`, id, o); return;
+    blatt(`<div class="neben"><div><b>${esc(o.name)}</b><div class="mut">${artVon(o).bild} ${M.istHotel(o) && inStadt(o) ? (frueher(o) ? 'Früheres Hotel' : 'Aktuelles Hotel') : artVon(o).name}, ${esc(o.liste)}</div></div>${o.bild ? `<img class="mini" src="${o.bild}" alt="">` : ''}</div>${o.notiz ? `<p class="notiz">${esc(o.notiz)}</p>` : ''}<div class="zeile"><button data-offen="${o.id}">Öffnen</button>${inStadt(o) ? `<button data-hin="${id}">Hierhin</button>` : ''}${frueher(o) ? `<button data-hotelneu="${o.id}">Ist mein Hotel</button>` : ''}</div>`, id, o); return;
   }
   if (id.startsWith('ziel:')) {
     const z = stadt.ziele.find(z => 'ziel:' + z.id === id);
@@ -469,6 +495,7 @@ $('kHalt').onclick = e => {
   const d = e.target.closest('button')?.dataset; if (!d) return;
   if (d.hin) los(d.hin);
   if (d.offen) oeffne(d.offen);
+  if (d.hotelneu) { const o = marken.find(o => o.id === d.hotelneu); setzeHotel(o); haltKarte('marke:' + o.id); male(); }
   if ('neu' in d) neueMarke(punkt);
   if ('punkt' in d) los({ punkt });
   if (d.i) waehle(+d.i);
@@ -576,7 +603,7 @@ function zeichneOrtListe() {
   const q = glatt(filter.q), l = marken.filter(o => (!filter.liste || o.liste === filter.liste) && (!filter.art || o.art === filter.art) && (!q || glatt(o.name + o.notiz).includes(q)));
   const weit = o => pos && hatOrt(o) ? meter(pos, o) : null;
   l.sort((a, b) => pos ? (weit(a) ?? 1e9) - (weit(b) ?? 1e9) : b.am - a.am);
-  $('oTreffer').innerHTML = l.slice(0, mehr).map(o => `<button class="liste" data-offen="${o.id}">${o.bild ? `<img class="mini" src="${o.bild}" alt="">` : `<span class="mini" style="background:${M.ARTEN[o.art].farbe}22">${M.ARTEN[o.art].bild}</span>`}<span style="flex:1"><b>${esc(o.name)}</b><span class="mut">${esc(o.notiz.split('\n')[0].slice(0, 70) || M.ARTEN[o.art].name)}</span></span><span class="mut r">${hatOrt(o) ? pos ? m(weit(o)) : '' : 'ohne Lage'}</span></button>`).join('') + (l.length > mehr ? `<button data-o="mehr" style="width:100%">Weitere ${l.length - mehr} zeigen</button>` : '') || (marken.length ? '<p class="mut">Kein Treffer.</p>' : '');
+  $('oTreffer').innerHTML = l.slice(0, mehr).map(o => `<button class="liste" data-offen="${o.id}">${o.bild ? `<img class="mini" src="${o.bild}" alt="">` : `<span class="mini" style="background:${artVon(o).farbe}22">${artVon(o).bild}</span>`}<span style="flex:1"><b>${esc(o.name)}</b><span class="mut">${frueher(o) ? 'Früheres Hotel. ' : ''}${esc(o.notiz.split('\n')[0].slice(0, 70) || (frueher(o) ? '' : artVon(o).name))}</span></span><span class="mut r">${hatOrt(o) ? pos ? m(weit(o)) : '' : 'ohne Lage'}</span></button>`).join('') + (l.length > mehr ? `<button data-o="mehr" style="width:100%">Weitere ${l.length - mehr} zeigen</button>` : '') || (marken.length ? '<p class="mut">Kein Treffer.</p>' : '');
 }
 function zeichneVorschau() {
   const v = vorschau; if (!v) return $('oVorschau').innerHTML = '';
@@ -632,7 +659,7 @@ function zeichneMarke() {
   <div class="arten">${Object.entries(M.ARTEN).map(([k, a]) => `<button data-art="${k}" aria-pressed="${o.art === k}"><span>${a.bild}</span>${a.name}</button>`).join('')}</div>
   <div id="mFotos" class="fotos"></div>
   <div class="mListe"><label for="mListe">Liste</label><input id="mListe" list="mListen" value="${esc(o.liste)}" maxlength="80" autocomplete="off" placeholder="Land oder Stadt"><datalist id="mListen">${listen().map(l => `<option value="${esc(l)}">`).join('')}</datalist></div>
-  <div class="zeile">${inStadt(o) ? '<button data-m="hin">Hierhin</button><button data-m="karte">Karte</button>' : hatOrt(o) ? '' : '<button data-m="setzen">Lage auf Karte setzen</button><button data-m="gps">Bin gerade hier</button>'}${nav ? `<a class="haupt zweit" href="${esc(nav)}" target="_blank" rel="noopener">Google</a>` : ''}</div>
+  <div class="zeile">${inStadt(o) ? '<button data-m="hin">Hierhin</button><button data-m="karte">Karte</button>' + (frueher(o) ? '<button data-m="hotel">Mein Hotel</button>' : '') : hatOrt(o) ? '' : '<button data-m="setzen">Lage auf Karte setzen</button><button data-m="gps">Bin gerade hier</button>'}${nav ? `<a class="haupt zweit" href="${esc(nav)}" target="_blank" rel="noopener">Google</a>` : ''}</div>
   <details><summary>${hatOrt(o) ? 'Lage ändern' : 'Lage als Koordinaten eingeben'}</summary>${hatOrt(o) ? '<div class="zeile"><button data-m="setzen">Auf der Karte setzen</button><button data-m="gps">Mein Standort</button></div>' : ''}<label for="mPunkt">Koordinaten einfügen (in Google Maps lange auf den Ort tippen und die Zahlen kopieren)</label><input id="mPunkt" autocomplete="off" placeholder="13.7466, 100.5147" value="${hatOrt(o) ? o.lat + ', ' + o.lon : ''}"></details>
   <p class="mut">Speichert automatisch, nur auf diesem Handy.</p>`;
   zeichneFotos();
@@ -673,9 +700,10 @@ async function neueFotos(o, dateien) {
 $('vMarke').onclick = async e => {
   const b = e.target.closest('button'), o = marke(); if (!b || !o) return;
   if (b.dataset.foto) { const i = +b.dataset.foto; $('gross').dataset.i = i; return zeigeFoto(bilder[i], loescheFoto); }
-  if (b.dataset.art) { o.art = b.dataset.art; for (const c of b.parentElement.children) c.setAttribute('aria-pressed', c === b); return sichereMarke(o); }
+  if (b.dataset.art) { o.art = b.dataset.art; for (const c of b.parentElement.children) c.setAttribute('aria-pressed', c === b); await sichereMarke(o); return zeichneMarke(); }
   const was = b.dataset.m;
   if (was === 'hin') los('marke:' + o.id);
+  if (was === 'hotel') { setzeHotel(o); zeichneMarke(); }
   if (was === 'karte') { merke('meine', true); geh('vKarte'); haltKarte('marke:' + o.id, true); }
   if (was === 'setzen') { geh('vKarte'); setzen = o.id; zeichneKarte(); }
   if (was === 'gps') { if (!pos) return toast('Noch kein Standort'); o.lat = +pos.lat.toFixed(6); o.lon = +pos.lon.toFixed(6); await sichereMarke(o); toast('Position gesetzt'); zeichneMarke(); }
@@ -727,9 +755,9 @@ $('vMehr').onclick = e => {
   if (e.target.closest('[data-update]')) return sucheUpdate(true);
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.p) { merke('personen', Math.min(20, Math.max(1, personen() + +b.dataset.p))); $('pZahl').textContent = personen(); }
-  if (b.dataset.h === 'hier') { if (!pos || weitWeg() || pos.acc > 300) return toast(weitWeg() ? 'Du bist nicht in ' + stadt.name : 'Standort noch zu ungenau'); merke(sk('hotel'), { name: 'Hotel', lat: +pos.lat.toFixed(5), lon: +pos.lon.toFixed(5) }); toast('Hotel gespeichert'); zeichneMehr(); }
+  if (b.dataset.h === 'hier') { if (!pos || weitWeg() || pos.acc > 300) return toast(weitWeg() ? 'Du bist nicht in ' + stadt.name : 'Standort noch zu ungenau'); merke(sk('hotel'), { name: 'Hotel', lat: +pos.lat.toFixed(5), lon: +pos.lon.toFixed(5) }); toast('Hotel gespeichert'); hotelAusStandort(); zeichneMehr(); }
   if (b.dataset.h === 'halt') sucheAuf('hotel');
-  if (b.dataset.h === 'weg') { localStorage.removeItem(K + sk('hotel')); zeichneMehr(); }
+  if (b.dataset.h === 'weg') { localStorage.removeItem(K + sk('hotel')); if (lies(sk('hotelOrt'), null) === 'keins') localStorage.removeItem(K + sk('hotelOrt')); zeichneMehr(); }
   if ('kurs' in b.dataset) holeKurs(true);
   if ('app' in b.dataset) teile('Unterwegs in ' + stadt.name + ': Richtung, Weg und Preis', adresse(''));
 };

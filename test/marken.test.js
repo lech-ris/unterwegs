@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-import { punktAus, ausGoogle, ausCsv, csv, pruefe, zip, liesDatei, zuUebernehmen } from '../marken.js';
+import { punktAus, ausGoogle, ausCsv, csv, pruefe, zip, liesDatei, zuUebernehmen, istHotel, aktuellesHotel } from '../marken.js';
 
 const ort = (name, lon, lat, land, mehr = {}) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { date: '2026-01-02T03:04:05Z', google_maps_url: 'http://maps.google.com/?cid=' + name.length + lon, location: { name, address: 'Weg 1', country_code: land }, ...mehr } });
 const google = { type: 'FeatureCollection', features: [ort('Nudelladen', 100.51, 13.74, 'TH'), ort('Chiang Mai Café', 98.99, 18.79, 'TH'), ort('Bäckerei', 8.68, 50.11, 'DE'), ort('Unklar', 0, 0, 'DE'), ort('Bewertet', 8, 50, 'DE', { five_star_rating_published: 5 })] };
@@ -56,4 +56,11 @@ test('Takeout-ZIP direkt lesen', async () => {
   assert.equal((await zip(f, () => true)).length, 3);
   const r = await liesDatei(f, inBangkok);
   assert.equal(r.eigene, false); assert.deepEqual(r.orte.map(o => o.liste), ['Bangkok', 'Thailand', 'Deutschland', 'Deutschland', 'Asien']);
+});
+
+test('Genau ein Hotel ist aktuell: das gewählte, sonst das zuletzt angelegte', () => {
+  const o = (id, name, am, art = 'sonst') => pruefe({ id, name, am, art }), l = [o('m2', 'Hotel Neu', 20), o('m1', 'Hotel Alt', 10), o('gx1', 'Hotelbar', 99), o('m3', 'Nudeln am Hotel', 98, 'essen'), o('m4', 'Zuhause auf Zeit', 5, 'hotel')];
+  assert.deepEqual(l.filter(istHotel).map(x => x.id), ['m2', 'm1', 'm4']);
+  assert.equal(aktuellesHotel(l, null).id, 'm2'); assert.equal(aktuellesHotel(l, 'm1').id, 'm1'); assert.equal(aktuellesHotel(l, 'weg').id, 'm2');
+  assert.equal(aktuellesHotel(l, 'keins'), null); assert.equal(aktuellesHotel([], null), null);
 });

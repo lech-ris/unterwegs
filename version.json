@@ -1,11 +1,11 @@
 {
- "am": "2026-12-29T11:58Z",
+ "am": "2026-12-29T12:05Z",
  "dateien": {
   "./": "3c522c1059e02f31",
-  "app.css": "630c21af3da45d0a",
-  "app.js": "3ad09c7dd6c5cd7d",
+  "app.css": "3ea4cb15dd1d970f",
+  "app.js": "a655e0c2fc70b113",
   "route.js": "94ee1373336f15d4",
-  "marken.js": "ac4cf7e9017b41af",
+  "marken.js": "b55cc215bc2e15d5",
   "kasse.js": "ce7993a4add50bfe",
   "kassenbuch.js": "9314115d3a5f72c3",
   "belege.js": "8858382cd69bccd9",
