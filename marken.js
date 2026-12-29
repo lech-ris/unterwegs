@@ -108,27 +108,35 @@ export async function zip(datei, passt) {
 
 /* Sicherung */
 const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
-export async function sicherung(l, notizen) {
+/* kasse: { daten, fotos: { Kennung: Lesefunktion } }, nur bei „Alles sichern“ */
+export async function sicherung(l, notizen, kasse) {
   // In Stücken bauen: viele Fotos als ein einziger Text sprengen am Handy den Speicher
   const teile = ['{"app":"unterwegs-orte","v":1,"am":' + Date.now() + (notizen ? ',"notizen":' + JSON.stringify(notizen) : '') + ',"orte":', JSON.stringify(l), ',"fotos":{']; let erst = true;
   for (const o of l) for (const f of o.fotos) { const b = await foto(f); if (b) { teile.push((erst ? '' : ',') + JSON.stringify(f) + ':', new Blob([JSON.stringify(await b64(b))])); erst = false; } }
-  return new Blob([...teile, '}}'], { type: 'application/json' });
+  teile.push('}');
+  if (kasse) {
+    teile.push(',"kasse":' + JSON.stringify(kasse.daten) + ',"belege":{'); erst = true;
+    for (const [id, lies] of Object.entries(kasse.fotos)) { const b = await lies(); if (b) { teile.push((erst ? '' : ',') + JSON.stringify(id) + ':', new Blob([JSON.stringify(await b64(b))])); erst = false; } }
+    teile.push('}');
+  }
+  return new Blob([...teile, '}'], { type: 'application/json' });
 }
 const ausB64 = s => { const m = /^data:(image\/(?:jpeg|png|webp));base64,([\w+/=]+)$/.exec(s); if (!m) return null; try { return new Blob([Uint8Array.from(atob(m[2]), c => c.charCodeAt(0))], { type: m[1] }); } catch { return null; } };
 
 export async function liesDatei(datei, listeFuer) {
   const kopf = new Uint8Array(await datei.slice(0, 2).arrayBuffer()), istZip = kopf[0] === 0x50 && kopf[1] === 0x4b;
   const dateien = istZip ? await zip(datei, n => /\.(json|csv)$/i.test(n)) : [{ name: datei.name, text: await datei.text() }];
-  const orte = [], fotos = [], notizen = []; let eigene = false;
+  const orte = [], fotos = [], notizen = [], belege = new Map(); let eigene = false, kasse = null;
   for (const { name, text: t } of dateien) {
     let j; try { j = JSON.parse(t); } catch { j = null; }
     if (j?.app === 'unterwegs-orte' && Array.isArray(j.orte)) {
+      if (j.kasse) { kasse = j.kasse; for (const [id, x] of Object.entries(j.belege || {})) { const b = typeof x === 'string' && ausB64(x); if (b) belege.set(id, b); } } // geprüft in kassensicherung.js
       eigene = true; if (Array.isArray(j.notizen)) notizen.push(...j.notizen); // geprüft in notizen.js
       for (const roh of j.orte) { const o = pruefe(roh || {}); o.fotos = o.fotos.filter(id => { const blob = Object.hasOwn(j.fotos || {}, id) && ausB64(j.fotos[id]); if (blob) fotos.push({ id, blob }); return blob; }); orte.push(o); }
     } else if (Array.isArray(j?.features)) orte.push(...ausGoogle(j, listeFuer));
     else if (!j && /\.csv$/i.test(name)) orte.push(...ausCsv(t, name.replace(/\.csv$/i, '')));
   }
-  return { orte: [...new Map(orte.map(o => [o.id, o])).values()], fotos, notizen, eigene };
+  return { orte: [...new Map(orte.map(o => [o.id, o])).values()], fotos, notizen, eigene, kasse, belege };
 }
 /* Eigene Sicherung: neuerer Stand gewinnt. Google: Vorhandenes bleibt, damit Bearbeitetes nicht überschrieben wird. */
 export const zuUebernehmen = (neu, da, eigene) => { const m = new Map(da.map(o => [o.id, o])); return neu.filter(o => !m.has(o.id) || eigene && o.geaendert > m.get(o.id).geaendert); };

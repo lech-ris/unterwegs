@@ -1,6 +1,7 @@
 import * as R from './gruppe.js';
 import { wolke } from './wolke.js';
 import * as F from './belege.js';
+import * as S from './kassensicherung.js';
 
 /* Gruppenkasse: Oberfläche, Speicher auf dem Handy und Abgleich. Jeder Eintrag liegt zuerst hier und gilt erst als gesendet, wenn der Server ihn bestätigt. */
 const ARTEN = ['Essen', 'Transport', 'Hotel', 'Ausflug', 'Einkauf', 'Gesundheit', 'Sonstiges'];
@@ -8,7 +9,7 @@ const TITEL = { vKasse: 'Kasse', vBuchung: 'Ausgabe', vAbrechnung: 'Abrechnung',
 const p2 = n => String(n).padStart(2, '0'), tagVon = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, zeitVon = d => p2(d.getHours()) + ':' + p2(d.getMinutes());
 const eur = c => (c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 
-export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config, stadt, pos, kurs, setzeKurs, reisekasse, reiseWechsel, reiseBelege, ortFehler, kleiner, fehler: speicherFehler, zeigeFoto, aufKarte, neuGezeichnet }) {
+export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config, stadt, pos, kurs, setzeKurs, allesSichern, reisekasse, reiseWechsel, reiseBelege, ortFehler, kleiner, fehler: speicherFehler, zeigeFoto, aufKarte, neuGezeichnet }) {
   const W = wolke(config, { lies, merke });
   /* Speicher: je Gruppe ein Schlüssel. Vor jeder Änderung frisch lesen, falls die App zweimal offen ist. */
   const ids = () => lies('gruppen', []), lade = id => lies('gruppe:' + id, null), aktiv = () => { const l = ids(), a = lies('gruppe', ''); return lade(l.includes(a) ? a : l[0]); };
@@ -17,6 +18,8 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     try { localStorage.setItem('unterwegs:gruppe:' + id, JSON.stringify(g)); } catch { toast('Speicher voll, nicht gesichert'); return null; }
     return g;
   }
+  /* Privates verschwindet ganz. Die Kennung bleibt, damit eine alte Sicherung es nicht zurückbringt. */
+  const streiche = (g, id) => { delete g.eintraege[id]; g.geloescht = [...new Set([...(g.geloescht || []), id])]; };
   const personen = g => Object.entries(g.personen).filter(([, p]) => !p.weg).map(([id, p]) => ({ id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const nameIn = g => id => g.personen[id]?.name || 'Unbekannt', liste = g => Object.values(g.eintraege), regeln = g => Object.values(g.anteile || {});
   const offene = g => liste(g).filter(e => e.offen && !e.privat).length + Object.values(g.personen).filter(p => p.offen).length;
@@ -50,7 +53,9 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
       W.liste(`gruppen/${id}`, 'anteile', seit.anteile).catch(e => { if (e.status === 403) return []; throw e; })]);
     // Eine Minute Überlappung: Der Server kann Einträge minimal versetzt sichtbar machen
     const bis = (l, alt) => l.length ? new Date(Math.max(...l.map(x => Date.parse(x.geaendert))) - 6e4).toISOString() : alt;
+    let nach = 0;
     aendere(id, x => {
+      const ganz = !seit.eintraege && !seit.personen;
       for (const p of P) if (!x.personen[p.id]?.offen) x.personen[p.id] = { name: p.name, ...(p.weg ? { weg: true } : {}) };
       for (const { geaendert, ...e } of E) {
         const da = x.eintraege[e.id]; if (da?.offen) continue;
@@ -60,7 +65,9 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
       for (const a of A) (x.anteile ||= {})[a.id] = a;
       if (G) x.geraete = G.map(({ person, gesehen }) => ({ person, gesehen }));
       x.seit = { personen: bis(P, x.seit?.personen), eintraege: bis(E, x.seit?.eintraege), anteile: bis(A, x.seit?.anteile) }; x.abgleich = Date.now(); delete x.tot;
+      if (ganz) nach = S.sendeFehlendes(x); // nach dem Einlesen einer Sicherung
     });
+    if (nach) nochmal = nochmal || 'neu';
     if (abgelehnt) throw new Error(`${abgelehnt} ${abgelehnt === 1 ? 'Eintrag' : 'Einträge'} vom Server abgelehnt`);
   }
   async function abgleich(voll) {
@@ -68,7 +75,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     const a = aktiv(); if (!a) return;
     if (!navigator.onLine) { fehler = 'Kein Netz'; return stand(); }
     laeuft = true; fehler = ''; stand();
-    for (const id of ids()) if (id === a.id || offene(lade(id))) try { await einer(id, voll); } catch (e) {
+    for (const id of ids()) if (id === a.id || offene(lade(id)) || !lade(id).abgleich) try { await einer(id, voll); } catch (e) {
       if (e.status === 403) { aendere(id, g => { g.tot = true; }); fehler = 'Kein Zugriff auf die Gruppe'; } else fehler = e.status === 0 ? 'Keine Verbindung' : e.message;
     }
     laeuft = false; auffrischen(); neuGezeichnet();
@@ -86,6 +93,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     ${weitere ? '' : '<section class="karte"><b>Gemeinsam ausgeben, am Ende abrechnen</b><p class="mut">Jeder trägt auf dem eigenen Handy ein, was er für die Gruppe bezahlt hat. Die App rechnet aus, wer wem wie viel schuldet. Ohne Anmeldung, für beliebig viele Personen, auf Android und iPhone.</p></section>'}
     <h2>Neue Gruppe</h2>${eingabe('gName', 'Name der Gruppe', '', 60)}${eingabe('gIch', 'Dein Name')}<div class="zeile"><button class="haupt" data-k="anlegen">Gruppe anlegen</button></div>
     <h2>Mit Code beitreten</h2>${eingabe('gCode', 'Gruppencode', wartend ? R.codeText(wartend) : '', 200)}<div class="zeile"><button data-k="suchen" ${wartend ? 'class="haupt"' : ''}>Gruppe suchen</button></div>
+    ${weitere ? '' : '<h2>Aus einer Sicherung</h2><div class="zeile"><button data-geh="vOrte">Unter „Orte“, „Einlesen“ zurückholen</button></div>'}
     <p class="mut">iPhone: Lege die App zuerst auf den Home-Bildschirm und tritt dann dort bei. Safari und die App auf dem Home-Bildschirm haben getrennte Daten.</p>
     <p class="mut">Gruppendaten liegen bei Google Firebase. Wer den Code kennt, kann beitreten und alles in der Gruppe sehen.</p>`;
   let geldorte = {}; // auf der Karte gesetzte Orte
@@ -148,7 +156,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   let bilder = [], fotoLaeuft = false;
   async function fotoZeile() {
     const d = D, box = $('bFotos'); if (!d || !box) return;
-    const eigene = await Promise.all((d.fotos || []).map(id => F.hole(id).then(b => b && { id, b }).catch(() => null))), q = d.id || d.quelle ? reiseBelege(quelleVon(d)) : [], alt = q.length ? await F.ausReisekasse(q) : [];
+    const eigene = await Promise.all((d.fotos || []).map(id => F.hole(id).then(b => b && { id, b }).catch(() => null))), q = d.id || d.quelle ? reiseBelege(quelleVon(d)).filter(x => !d.fotos?.includes('rk-' + x)) : [], alt = q.length ? await F.ausReisekasse(q) : [];
     if (D !== d || $('bFotos') !== box) return;
     bilder.forEach(x => URL.revokeObjectURL(x.url)); bilder = [...eigene.filter(Boolean), ...alt.map(b => ({ b }))].map(x => ({ id: x.id, url: URL.createObjectURL(x.b) }));
     box.classList.toggle('hide', !bilder.length); box.innerHTML = bilder.map((x, i) => `<button type="button" data-bild="${i}" aria-label="Foto ${i + 1} groß"><img src="${x.url}" alt=""></button>`).join('');
@@ -241,7 +249,8 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     <h2>Personen</h2>${personen(g).map(p => `<div class="zeile"><input data-name="${p.id}" maxlength="40" aria-label="Name" style="flex:4" value="${esc(p.name)}">${genutzt.has(p.id) ? '' : `<button data-raus="${p.id}" aria-label="${esc(p.name)} entfernen">×</button>`}</div>`).join('')}
     <div class="zeile"><input id="gNeu" maxlength="40" placeholder="Name" aria-label="Name der neuen Person" style="flex:2"><button data-k="person">Dazu</button></div><p class="mut">Du kannst alle schon hier eintragen. Wer später mit dem Code beitritt, tippt dann seinen Namen an. Neue Personen zählen nur bei Ausgaben, die danach eingetragen werden.</p>
     <h2>Wer trägt wie viel?</h2><p class="mut">${anteilText(g)}</p><div class="zeile"><button data-geh="vAnteile">Anteile festlegen</button></div>
-    <h2>Daten</h2><div class="zeile"><button data-k="csv">Als Tabelle speichern (CSV)</button></div><p class="mut">Die Datei öffnet sich in Google Tabellen oder Excel. Private Einträge sind nur auf diesem Handy, sichere sie so.</p>
+    <h2>Sichern</h2>${sicherText()}<div class="zeile"><button data-k="alles">Alles sichern</button></div><p class="mut">Eine Datei mit Kasse, Fotos, Orten und Notizen. Zurückholen unter „Orte“, „Einlesen“. Sie enthält deinen Gruppencode und Privates, gib sie nicht weiter.</p>
+    <div class="zeile"><button data-k="csv">Als Tabelle speichern (CSV)</button></div><p class="mut">Öffnet sich in Google Tabellen oder Excel. Nur zum Ansehen, ohne Fotos.</p>
     <details><summary>So funktioniert die Kasse</summary><ul class="mut" style="padding-left:20px"><li>Trage jede Ausgabe nur einmal ein: der, der bezahlt hat, oder jemand für ihn.</li><li>Der Betrag wird auf alle unter „Für“ verteilt: gleichmäßig oder nach den Anteilen, die ihr unter „Wer trägt wie viel?“ festlegt.</li><li>Ohne Netz geht alles weiter. Gesendet wird, sobald die App mit Netz offen ist.</li><li>Ändern und löschen kann nur, wer eingetragen hat.</li><li>Der Kurs steht fest im Eintrag. So rechnen alle Handys gleich.</li><li>„Ort mit der Gruppe teilen“ ist aus, bis du es einschaltest.</li><li>„Als bezahlt eintragen“ überweist kein Geld. Es hält nur fest, dass jemand gezahlt hat.</li></ul></details>
     <h2>Gruppen</h2><div class="zeile"><button data-k="weitere">Weitere Gruppe</button><button data-k="verlassen">Verlassen</button></div>${g.gruender ? '<div class="zeile"><button data-k="loeschen">Gruppe für alle löschen</button></div>' : ''}`;
   }
@@ -268,6 +277,37 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     if (pid) await geraet(fund.id, pid);
     dazu({ id: fund.id, name: fund.name, gruender: fund.gruender, ich: pid || fund.p, uid: fund.uid, personen: { ...Object.fromEntries(fund.P.map(x => [x.id, { name: x.name }])), ...(pid ? {} : { [fund.p]: { name: ich, offen: 1 } }) }, eintraege: {} });
     fund = null; toast('Willkommen in der Gruppe'); geh('vKasse'); zeichne('vKasse'); abgleich(true);
+  }
+  /* Sicherung. Gemerkt wird ein Fingerabdruck dessen, was nur auf diesem Handy liegt: Einträge der anderen kommen auch ohne Datei zurück. */
+  const marke = () => { let h = 5381; const t = JSON.stringify([ids().map(id => liste(lade(id)).filter(e => e.privat || e.fotos?.length || e.offen || e.lat != null && !e.ortTeilen).map(e => [e.id, e.privat ? [e.betrag, e.tag, e.notiz] : 0, e.fotos, e.lat, !!e.weg])), lies('geldorte', {})]); for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h; };
+  const gesichert = () => !ids().length || lies('sicherung:kasse', null) === marke();
+  const sicherText = () => gesichert() ? '<p class="mut">Kasse gesichert.</p>' : `<p class="warn">${lies('sicherung:kasse', null) == null ? 'Die Kasse ist noch nie gesichert.' : 'In der Kasse ist seit der letzten Sicherung etwas neu.'} Löschst du die Browserdaten, sind Fotos, private Einträge und eigene Orte weg.</p>`;
+  /* Belege der Reisekasse kommen mit in die Datei, als rk-Kennung. Beim Einlesen zählen sie nur, wenn die Reisekasse sie dort nicht mehr hat. */
+  function packe() {
+    if (!ids().length) return null;
+    const fotos = {}, G = ids().map(id => { const g = structuredClone(lade(id)); for (const e of liste(g)) if (!e.weg) {
+      for (const f of e.fotos || []) fotos[f] = () => F.hole(f);
+      for (const f of quelleVon(e) ? reiseBelege(quelleVon(e)) : []) { const k = 'rk-' + f; if (!/^[\w-]{1,60}$/.test(k) || fotos[k]) continue; e.fotos = [...(e.fotos || []), k]; fotos[k] = async () => (await F.ausReisekasse([f]))[0]; }
+    } return g; });
+    return { daten: S.packe(G, lies('geldorte', {})), fotos, fertig: (m => () => merke('sicherung:kasse', m))(marke()) };
+  }
+  /* Was eine Datei bringen würde. Geändert wird hier noch nichts. */
+  async function vorschau(roh, belege) {
+    const { gruppen, geldorte } = S.pruefe(roh), uid = lies('konto', null)?.uid, da = new Set(await F.ids().catch(() => [])), l = [], fotos = new Map();
+    for (const n of gruppen) {
+      for (const e of Object.values(n.eintraege)) if (e.fotos) { const r = quelleVon(e) ? reiseBelege(quelleVon(e)).map(x => 'rk-' + x) : []; e.fotos = e.fotos.filter(f => (belege.has(f) || da.has(f)) && !r.includes(f)); if (!e.fotos.length) delete e.fotos; }
+      const alt = lade(n.id), z = S.fuehreZusammen(n, ids().includes(n.id) ? alt : null, uid); let bilder = 0;
+      for (const e of liste(z.g)) if (!e.weg) for (const f of e.fotos || []) if (!da.has(f) && belege.has(f) && !fotos.has(f)) { fotos.set(f, belege.get(f)); bilder++; }
+      if (z.neu || z.dazu || z.ergaenzt || bilder) l.push({ roh: n, name: n.name, neu: z.neu, dazu: z.dazu, ergaenzt: z.ergaenzt, fremd: z.fremd, bilder });
+    }
+    const orte = Object.fromEntries(Object.entries(geldorte).filter(([id]) => !lies('geldorte', {})[id]));
+    return { l, fotos, orte, leer: !l.length && !Object.keys(orte).length };
+  }
+  async function uebernimm(v) {
+    if (v.fotos.size) await F.sichereAlle([...v.fotos]); // zuerst die Fotos, damit kein Eintrag auf ein fehlendes zeigt
+    for (const { roh } of v.l) { const z = S.fuehreZusammen(roh, ids().includes(roh.id) ? lade(roh.id) : null, lies('konto', null)?.uid); localStorage.setItem('unterwegs:gruppe:' + roh.id, JSON.stringify(z.g)); if (z.neu) merke('gruppen', [...new Set([...ids(), roh.id])]); if (!ids().includes(lies('gruppe', ''))) merke('gruppe', roh.id); }
+    merke('geldorte', { ...v.orte, ...lies('geldorte', {}) }); const g = aktiv(), w = g && wechsel(g)[0]; if (w && !lies('kurs:' + w.waehrung, null)?.hand) setzeKurs(w.waehrung, w.kurs);
+    neuGezeichnet(); abgleich(true);
   }
   function vergiss(id) { localStorage.removeItem('unterwegs:gruppe:' + id); merke('gruppen', ids().filter(x => x !== id)); neuGezeichnet(); geh('vKasse'); zeichne('vKasse'); }
   async function loeschen(g) {
@@ -429,7 +469,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     if (k === 'uPrivat') { U.privat = !U.privat; return zeichne('vUebernahme', true); }
     if (k === 'uWahl') { U.ohne = new Set(gewaehlt().length ? kandidaten().map(a => a.id) : []); return zeichne('vUebernahme', true); }
     if (k === 'uebernehmen') { if (!U.privat && !U.fuer.length) return toast('Bitte wählen, für wen'); if (U.privat || sicher(b, `${b.textContent}? Nochmal tippen`)) uebernehmen(); return; }
-    if (k === 'uebZurueck' && sicher(b, 'Wirklich zurücknehmen?')) { aendere(g.id, x => { for (const id of letzte) { const e = x.eintraege[id]; if (!e) continue; if (e.privat) delete x.eintraege[id]; else { e.weg = true; e.offen = (e.offen || 0) + 1 + Date.now() % 1e6; } } }); letzte = []; uebernahmeAnfang(); neuGezeichnet(); zeichne('vUebernahme', true); return abgleich(); }
+    if (k === 'uebZurueck' && sicher(b, 'Wirklich zurücknehmen?')) { aendere(g.id, x => { for (const id of letzte) { const e = x.eintraege[id]; if (!e) continue; if (e.privat) streiche(x, id); else { e.weg = true; e.offen = (e.offen || 0) + 1 + Date.now() % 1e6; } } }); letzte = []; uebernahmeAnfang(); neuGezeichnet(); zeichne('vUebernahme', true); return abgleich(); }
     if (k === 'karte') return aufKarte(D.id);
     if (d.bild) { const x = bilder[+d.bild]; return x && zeigeFoto(x.url, x.id && (() => { D.fotos = D.fotos.filter(f => f !== x.id); fotosFest(); $('gross').close(); fotoZeile(); })); }
     if (d.kat) { D.kat = D.kat === d.kat ? '' : d.kat; return anders(); }
@@ -448,18 +488,19 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     if (k === 'ort') { D.ortTeilen = !D.ortTeilen; return anders(); }
     if (k === 'mehr') { mehr = !mehr; return buchungTeile(); }
     if (k === 'alle') { D.fuer = personen(lade(D.g)).map(p => p.id); return anders(); }
-    if (k === 'weg' && sicher(b, 'Wirklich löschen?')) { aendere(D.g, x => { const e = x.eintraege[D.id]; if (e.privat) delete x.eintraege[D.id]; else { e.weg = true; e.offen = (e.offen || 0) + 1 + Date.now() % 1e6; } }); D = null; halte(); toast('Gelöscht'); neuGezeichnet(); history.back(); return abgleich(); }
+    if (k === 'weg' && sicher(b, 'Wirklich löschen?')) { aendere(D.g, x => { const e = x.eintraege[D.id]; if (e.privat) streiche(x, D.id); else { e.weg = true; e.offen = (e.offen || 0) + 1 + Date.now() % 1e6; } }); D = null; halte(); toast('Gelöscht'); neuGezeichnet(); history.back(); return abgleich(); }
     if ('ab' in d) { T.ab = d.ab; return zeichne('vAnteile', true); }
     if (d.einheit) { einheit(g, d.einheit); zeichne('vAnteile', true); return $('t-' + d.einheit).focus(); }
     if (k === 'tGleich') { T.fix = []; for (const p of personen(g)) T.w[p.id] = prozent(Math.round(10000 / personen(g).length)); return zeichne('vAnteile', true); }
     if (k === 'tSichern') { if (sicher(b, 'Gilt für alle. Nochmal tippen')) netz(b, sichereAnteile); return; }
-    if (k === 'xWeg' && sicher(b, 'Wirklich löschen?')) { const war = wechsel(g)[0].id === X.id, n = aendere(g.id, x => { delete x.eintraege[X.id]; }); if (n && war) kursNach(n, X.waehrung, X.kurs); X = null; toast('Gelöscht'); neuGezeichnet(); return history.back(); }
+    if (k === 'xWeg' && sicher(b, 'Wirklich löschen?')) { const war = wechsel(g)[0].id === X.id, n = aendere(g.id, x => streiche(x, X.id)); if (n && war) kursNach(n, X.waehrung, X.kurs); X = null; toast('Gelöscht'); neuGezeichnet(); return history.back(); }
     if (k === 'voll') return abgleich(true);
     if (k === 'anlegen') return netz(b, anlegen);
     if (k === 'suchen') return netz(b, suchen);
     if (k === 'beitreten') return netz(b, () => beitreten());
     if (k === 'einladen') return teile(`Komm in unsere Gruppenkasse „${g.name}“.\n\nCode: ${R.codeText(g.id)}\n\n1. Link öffnen\n2. App auf den Startbildschirm legen (iPhone: Teilen, „Zum Home-Bildschirm“)\n3. Dort „Kasse“ antippen und den Code eingeben`, adresse('#gruppe=' + g.id)); // hinter #, damit der Code nicht an den Webserver geht
     if (k === 'person') { const n = nameOk($('gNeu').value); if (!n) return toast('Bitte einen Namen eintragen'); if (personen(g).some(p => p.name.toLowerCase() === n.toLowerCase())) return toast('Den Namen gibt es schon'); aendere(g.id, x => { x.personen[R.kennung()] = { name: n, offen: 1 }; }); zeichne('vGruppe', true); return abgleich(); }
+    if (k === 'alles') return allesSichern(b);
     if (k === 'csv') return herunter(new Blob([R.csv(liste(g).sort((a, b) => (a.tag + a.zeit).localeCompare(b.tag + b.zeit)), nameIn(g), regeln(g))], { type: 'text/csv' }), `kasse-${tagVon(new Date())}.csv`);
     if (k === 'weitere') { neuDabei = true; $('vGruppe').innerHTML = anfang(true); return scrollTo(0, 0); }
     if (k === 'verlassen') { const o = offene(g), p = liste(g).filter(e => e.privat && !e.weg).length; if (!sicher(b, o || p ? `${o + p} Einträge gehen verloren. Trotzdem?` : 'Wirklich verlassen?')) return; return netz(b, async () => { if (!g.tot) await W.schreib([{ pfad: `gruppen/${g.id}/geraete/${await W.uid()}`, weg: true }]); vergiss(g.id); }); }
@@ -492,6 +533,6 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     einladung: t => { wartend = R.codeAus(t); if (!wartend) return false; if (ids().includes(wartend)) { merke('gruppe', wartend); wartend = ''; } else if (ids().length) { geh('vGruppe'); neuDabei = true; $('vGruppe').innerHTML = anfang(true); return true; } geh('vKasse'); return true; },
     /* Für die Karte: privat ganz, sonst nur der eigene Anteil */
     ausgaben: () => ids().flatMap(id => { const g = lade(id), V = R.verteile(liste(g), regeln(g)); return liste(g).filter(e => !e.weg && e.typ === 'ausgabe' && V.get(e.id).get(g.ich)).map(e => ({ id: e.id, tag: e.tag, zeit: e.zeit, betrag: Math.round(e.betrag * V.get(e.id).get(g.ich) / R.cent(e)) / 100, waehrung: e.waehrung, kurs: e.kurs, art: e.kat, notiz: e.notiz, lat: e.lat, lon: e.lon, korrigiert: false, genau: e.genau ?? null, euro: V.get(e.id).get(g.ich) / 100, teil: e.privat ? '' : `Dein Anteil von ${original(e)}, gezahlt von ${nameIn(g)(e.zahler)}` })); }),
-    uebernommen, standort,
+    uebernommen, standort, packe, vorschau, uebernimm, sicherText, gesichert, leer: () => !ids().length,
   };
 }

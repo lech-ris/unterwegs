@@ -7,10 +7,13 @@ const db = () => offen ||= new Promise((ok, no) => {
 const lauf = async (art, f) => { const t = (await db()).transaction('f', art); return new Promise((ok, no) => { const r = f(t.objectStore('f')); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); };
 export const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const sichere = (id, blob) => lauf('readwrite', s => s.put(blob, id));
+export const ids = () => lauf('readonly', s => s.getAllKeys());
+/* Alle oder keines */
+export const sichereAlle = l => lauf('readwrite', s => { for (const [id, blob] of l) s.put(blob, id); });
 export const hole = id => lauf('readonly', s => s.get(id));
 /* Fotos ohne Ausgabe entfernen. Einen Tag Schonfrist, falls die App zweimal offen ist. */
 export async function raeumeAuf(benutzt) {
-  const alt = (await lauf('readonly', s => s.getAllKeys())).filter(id => !benutzt.has(id) && Date.now() - parseInt(id.slice(0, 8), 36) > 864e5);
+  const alt = (await ids()).filter(id => !benutzt.has(id) && Date.now() - parseInt(id.slice(0, 8), 36) > 864e5);
   if (alt.length) await lauf('readwrite', s => { for (const id of alt) s.delete(id); });
   return alt.length;
 }

@@ -16,6 +16,7 @@ Statische Web-App ohne Server, ohne Anmeldung, ohne Build. Läuft nach dem erste
 | `laender/thailand.json` | Alle Landesinhalte samt Quellen und Stand |
 | `bilder.json` | Zeigebilder (Noto Emoji) |
 | `belege.js` | Fotos zu Ausgaben (IndexedDB), nur auf dem Handy |
+| `kassensicherung.js` | Kasse in der Sicherungsdatei: prüfen und zusammenführen |
 | `kasse.js` | Ausgaben aus der Reisekasse für die Karte, nur lesend |
 | `kassenbuch.js` | Gruppenkasse: Oberfläche, Speicher auf dem Handy, Abgleich |
 | `gruppe.js` | Anteile, Salden, Ausgleichszahlungen, Gruppencode. Ohne Oberfläche und Netz |
