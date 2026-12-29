@@ -22,6 +22,23 @@ export function ueberFluss(fluss, a, b) {
   }
   return false;
 }
+/** Der befahrene Teil des Flusses, vom ersten bis zum letzten Anleger, als [lat, lon]-Punkte für die Karte. */
+export function bootsweg(stadt) {
+  const l = stadt.fluss || [], c = Math.cos(rad(stadt.mitte[0])), da = new Set(stadt.fahrten.flatMap(f => f.halte)), orte = [];
+  for (const [id, h] of Object.entries(stadt.halte)) if (h.art === 'boot' && hatOrt(h) && da.has(id)) {
+    let b = null;
+    for (let i = 1; i < l.length; i++) {
+      const [a, z] = [l[i - 1], l[i]], dx = (z[1] - a[1]) * c, dy = z[0] - a[0], t = Math.max(0, Math.min(1, ((h.lon - a[1]) * c * dx + (h.lat - a[0]) * dy) / (dx * dx + dy * dy || 1)));
+      const p = [a[0] + dy * t, a[1] + (z[1] - a[1]) * t], m = meter(h, { lat: p[0], lon: p[1] });
+      if (!b || m < b.m) b = { m, i, t, p };
+    }
+    if (b?.m < 400) orte.push(b);
+  }
+  if (orte.length < 2) return [];
+  orte.sort((a, b) => a.i + a.t - b.i - b.t);
+  const v = orte[0], n = orte.at(-1);
+  return [v.p, ...l.slice(v.i, n.i), n.p];
+}
 export const hatOrt = h => Number.isFinite(h?.lat);
 
 /** Halte nach Entfernung. Am Anleger zählt dessen Ufer, auf dem Fluss (p.wasser) gibt es kein falsches Ufer. */

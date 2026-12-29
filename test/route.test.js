@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten } from '../route.js';
+import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg } from '../route.js';
 
 const st = JSON.parse(fs.readFileSync(new URL('../staedte/bangkok.json', import.meta.url)));
 const n = netz(st), tags = { tag: 'weekday', min: 660 };
@@ -93,3 +93,8 @@ test('Tafel am Anleger unterscheidet jetzt, später und aus', () => {
   assert.equal(abfahrten(n, 'b_krungthonbr', { tag: 'sat', min: 705 }).find(a => a.linie === 'orange').stand, 'aus');
 });
 test('Grün-gelbe Flagge: Preisgrenze liegt in Nonthaburi', () => assert.equal(st.fahrten.find(f => f.id === 'boat_gy').halte[st.tarife.gruengelb.grenze], 'b_nonthaburi'));
+test('Bootslinie auf dem Fluss reicht von Pak Kret bis Asiatique und bleibt im Wasser', () => {
+  const l = bootsweg(st); assert.ok(l.length > 50);
+  assert.ok(Math.abs(l[0][0] - st.halte.b_pakkret.lat) < .003); assert.ok(l.at(-1)[0] <= st.halte.b_asiatique.lat + .003);
+  const trocken = { ...nass, halte: {} }; for (const [lat, lon] of l.slice(1, -1)) if (lat > 13.69) assert.ok(aufWasser(trocken, { lat, lon }), `${lat},${lon}`);
+});

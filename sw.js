@@ -13,17 +13,24 @@ async function ladeAlles() {
   const l = await Promise.all(FILES.map(async f => {
     const r = await fetch(abs(f), { cache: 'no-cache' });
     if (!r.ok) throw new Error(f + ' ' + r.status);
-    return [abs(f), { type: r.headers.get('content-type') || '', buf: await r.arrayBuffer() }];
+    return [abs(f), { type: r.headers.get('content-type') || '', am: r.headers.get('last-modified') || '', buf: await r.arrayBuffer() }];
   }));
   const d = await db();
+  const alt = await new Promise(ok => { const s = d.transaction('f').objectStore('f'), a = new Map(), r = s.openCursor(); r.onsuccess = () => { const c = r.result; if (c) { a.set(c.key, c.value.buf); c.continue(); } else ok(a); }; r.onerror = () => ok(a); });
+  const neu = alt.size > 0 && l.some(([k, v]) => !alt.has(k) || !gleich(alt.get(k), v.buf));
   await new Promise((ok, no) => { const t = d.transaction('f', 'readwrite'); for (const [k, v] of l) t.objectStore('f').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); });
   d.close();
+  if (neu) await melde('neu');
+  return neu;
 }
+const gleich = (a, b) => { if (a.byteLength !== b.byteLength) return false; const x = new Uint8Array(a), y = new Uint8Array(b); return x.every((v, i) => v === y[i]); };
+const melde = async t => { for (const c of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) c.postMessage(t); };
+self.addEventListener('message', e => { if (e.data === 'suche') e.waitUntil(ladeAlles().then(n => n || e.source.postMessage('gleich')).catch(() => e.source.postMessage('fehler'))); });
 async function hol(k) {
   const d = await db();
   const v = await new Promise((ok, no) => { const r = d.transaction('f').objectStore('f').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   d.close();
-  return v && new Response(v.buf, { headers: { 'content-type': v.type } });
+  return v && new Response(v.buf, { headers: { 'content-type': v.type, ...v.am && { 'last-modified': v.am } } });
 }
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(ladeAlles()); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));

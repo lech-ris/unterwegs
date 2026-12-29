@@ -2,7 +2,7 @@ import * as M from './marken.js';
 import * as G from './kasse.js';
 import { kassenbuch } from './kassenbuch.js';
 import firebase from './firebase-config.js';
-import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, uhr, netz, ort, routen } from './route.js';
+import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, uhr, netz, ort, routen } from './route.js';
 import { hilfe } from './hilfe.js';
 import * as Z from './notizen.js';
 
@@ -273,7 +273,7 @@ function zeichneKarte() {
 /* Straßen und Wasser liegen fest in Metern und werden nur verschoben, das hält die Karte flüssig */
 let grund = null, kanal = [];
 const farbSpeicher = new Map(), bahnFarben = id => farbSpeicher.get(id) || farbSpeicher.set(id, farben({ id })).get(id);
-let grundLauf;
+let grundLauf, version = null;
 /* Die Wasserflächen braucht auch der Standort, deshalb lädt die Datei nach dem Start im Hintergrund */
 const grundDaten = () => grundLauf ??= fetch(stadt.karte).then(r => r.json()).then(g => {
   stadt.wasser = g.wasser.map(d => { const l = []; for (let i = 0, a = 0, b = 0; i < d.length; i += 2) l.push([(a += d[i]) / 1e5, (b += d[i + 1]) / 1e5]); return l; });
@@ -286,7 +286,7 @@ async function ladeGrund() {
   const weg = d => { let a = 0, b = 0, s = ''; for (let i = 0; i < d.length; i += 2) { a += d[i]; b += d[i + 1]; const [x, y] = xy({ lat: a / 1e5, lon: b / 1e5 }); s += (i ? 'L' : 'M') + Math.round(x) + ' ' + Math.round(y); } return s; };
   const je = ['', '', '']; for (const [art, , l] of grund.strassen) je[art] += l.map(weg).join('');
   $('kGrund').innerHTML = `<path class="wasser" d="${grund.wasser.map(w => weg(w) + 'Z').join('')}"/><path class="kanal" d="${(grund.kanaele || []).map(k => k[1].map(weg).join('')).join('')}"/>` + [2, 1, 0].map(i => `<path class="rand r${i}" d="${je[i]}"/>`).join('') + [2, 1, 0].map(i => `<path class="s${i}" d="${je[i]}"/>`).join('')
-    + Object.entries(grund.boote || {}).map(([l, d]) => `<path class="saum" d="${weg(d)}"/><path class="boot" style="--f:${stadt.linien[l].farbe}" d="${weg(d)}"/>`).join('');
+    + Object.entries(grund.boote || {}).map(([l, d]) => `<path class="saum" d="${weg(d)}"/><path class="boot" style="--f:${stadt.linien[l].farbe}" d="${weg(d)}"/>`).join('') + ((d => d && `<path class="saum" d="${d}"/><path class="boot fluss" d="${d}"/>`)(bootsweg(stadt).map((p, i) => (i ? 'L' : 'M') + xy({ lat: p[0], lon: p[1] }).map(Math.round).join(' ')).join('')));
   // Kanäle mit Bootslinie zuerst beschriften
   kanal = (grund.kanaele || []).map(k => [3, ...k]).sort((a, b) => (b[4] || 0) - (a[4] || 0));
   male();
@@ -337,7 +337,7 @@ function male() {
       if (x < 10 || y < 10 || x > sicht.w - 10 || y > sicht.h - 10 || da.some(d => Math.hypot(d[0] - x, d[1] - y) < 260)) continue;
       // schräge Schrift als Kette kleiner Kästen prüfen; Kanalnamen stehen neben der Linie, notfalls auf der anderen Seite
       const n = Math.ceil(b / 6), kette = ab => Array.from({ length: 2 * n + 1 }, (_, j) => { const t = (j - n) * b / n, u = x + t * c + ab * s, v = y + t * s - ab * c; return [u - 6, v - 6, u + 6, v + 6]; });
-      const ab = (art !== 3 || name === 'Chao Phraya' ? [0] : [14, -14]).find(ab => frei(...kette(ab)));
+      const ab = (art !== 3 ? [0] : [14, -14]).find(ab => frei(...kette(ab)));
       if (ab != null) { da.push([x, y]); text.push(`<text class="str${art === 3 ? ' was' : ''}" text-anchor="middle" transform="translate(${x} ${y}) rotate(${w})" dy="${4 - ab}">${esc(kurz)}</text>`); }
     }
   }
@@ -637,6 +637,7 @@ function zeichneMehr() {
   <h2>Weitergeben</h2><div class="zeile"><button data-app>App an Mitreisende schicken</button></div>
   <h2>Auf den Startbildschirm</h2><p class="mut">Android, Chrome: Menü mit den drei Punkten, dann „App installieren“ oder „Zum Startbildschirm“.<br>iPhone, Safari: Teilen, dann „Zum Home-Bildschirm“.<br>Einmal mit Internet öffnen, bis oben „offline bereit“ steht.</p>
   ${staedte.length > 1 ? `<h2>Stadt</h2><select id="stadtWahl">${staedte.map(s => `<option value="${esc(s.id)}" ${s.id === stadt.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
+  <h2>Version</h2><p class="mut">${version ? 'Stand ' + version.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr' : 'Stand nicht lesbar'}</p><div class="zeile"><button data-update>Nach Update suchen</button></div>
   <h2>Gut zu wissen</h2><ul class="mut" style="padding-left:20px">${stadt.hinweise.map(x => `<li>${esc(x)}</li>`).join('')}<li>Dein Standort bleibt auf dem Handy. Erst „Google Maps öffnen“ führt zu Google.</li><li>Private Ausgaben bleiben auf diesem Handy. Niemand sonst sieht sie, auch nicht, wenn du die App weitergibst.</li>${B ? '<li>Was du in der Kasse für die Gruppe einträgst, liegt bei Google Firebase und ist für alle in der Gruppe sichtbar.</li>' : ''}</ul>
   <details><summary>Preisquellen</summary><table>${Object.values(stadt.tarife).filter(t => t.typ !== 'offen').map(t => `<tr><td>${esc(t.name)}</td><td>${tarifText(t)}</td><td>${t.quelle ? `<a href="${esc(t.quelle.url)}" target="_blank" rel="noopener">${esc(t.quelle.name)}</a>` : 'Richtwert, nicht beim Betreiber belegt'}</td></tr>`).join('')}</table></details>
   <details><summary>Lagedaten und Lizenz</summary><p class="mut">${esc(stadt.geodaten.text)}, ${esc(stadt.geodaten.lizenz)}, Stand ${new Date(stadt.geodaten.stand).toLocaleDateString('de-DE')}. <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">Lizenz</a>, <a href="${stadt.geodaten.quelle}" target="_blank" rel="noopener">Quelle</a>, <a href="staedte/${stadt.id}.json">Datendatei</a>.</p></details>`;
@@ -645,6 +646,7 @@ function zeichneMehr() {
   if ($('stadtWahl')) $('stadtWahl').onchange = e => { merke('stadt', e.target.value); location.href = location.pathname; };
 }
 $('vMehr').onclick = e => {
+  if (e.target.closest('[data-update]')) return sucheUpdate(true);
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.p) { merke('personen', Math.min(20, Math.max(1, personen() + +b.dataset.p))); $('pZahl').textContent = personen(); }
   if (b.dataset.h === 'hier') { if (!pos || weitWeg() || pos.acc > 300) return toast(weitWeg() ? 'Du bist nicht in ' + stadt.name : 'Standort noch zu ungenau'); merke(sk('hotel'), { name: 'Hotel', lat: +pos.lat.toFixed(5), lon: +pos.lon.toFixed(5) }); toast('Hotel gespeichert'); zeichneMehr(); }
@@ -686,4 +688,21 @@ async function lade() {
   const nach = p.get('nach'); if (nach) { history.replaceState(null, '', location.pathname); los(nach); }
 }
 lade().catch(() => { $('meldung').textContent = 'Die Stadtdaten konnten nicht geladen werden. Bitte mit Internet neu öffnen.'; $('meldung').classList.remove('hide'); });
+/* Update: Der Hintergrunddienst meldet, sobald neue Dateien vollständig geladen sind. Neu gestartet wird nur auf Tipp. */
+fetch('app.js').then(r => { const t = Date.parse(r.headers.get('last-modified')); if (t) { version = new Date(t); if (ansicht === 'vMehr') zeichneMehr(); } }).catch(() => {});
+let gesucht = Date.now(), laut = false;
+async function sucheUpdate(tipp) {
+  if (!navigator.serviceWorker?.controller) return tipp && location.reload();
+  gesucht = Date.now(); laut = !!tipp; if (tipp) toast('Suche Update');
+  navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {});
+  navigator.serviceWorker.controller.postMessage('suche');
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data === 'neu') $('neu').classList.remove('hide'); else if (laut) toast(e.data === 'gleich' ? 'Du hast die neueste Version' : 'Keine Verbindung, bitte später noch einmal');
+    if (e.data !== 'neu') laut = false;
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - gesucht > 6e5) sucheUpdate(); });
+}
+$('neu').onclick = () => location.reload();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { $('offline').textContent = 'offline bereit'; }).catch(() => { $('offline').textContent = 'nur mit Internet'; });

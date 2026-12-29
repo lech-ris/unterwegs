@@ -84,3 +84,5 @@ dialog{border:0;border-radius:13px;background:var(--card);color:var(--ink);paddi
 #nKopf{position:sticky;top:env(safe-area-inset-top);z-index:2;background:var(--bg);margin:0;padding:4px 0 8px}
 .boote{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}.abfahrt{padding:7px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.3}.abfahrt .r{text-align:right;flex:none}
 #kHalt .abfahrt{padding:5px 0}
+#kGrund .fluss{stroke:var(--anleger)}
+#neu{position:sticky;top:calc(env(safe-area-inset-top) + 6px);z-index:8;width:100%;margin:0 0 8px;background:var(--ok);color:var(--bg);border:0;font-weight:600}
