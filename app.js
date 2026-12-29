@@ -304,10 +304,11 @@ $('teilen').onclick = () => {
 /* Karte: Mercator-ähnlich um die Stadtmitte, Einheiten in Metern */
 let sicht = null;
 const xy = p => { const c = Math.cos(stadt.mitte[0] * Math.PI / 180); return [(p.lon - stadt.mitte[1]) * 111320 * c, (stadt.mitte[0] - p.lat) * 111320]; };
+function messe() { const b = $('kBox').getBoundingClientRect(); sicht.w = b.width; sicht.h = b.height; $('karte').setAttribute('viewBox', `0 0 ${b.width} ${b.height}`); }
+new ResizeObserver(() => { if (sicht && ansicht === 'vKarte' && $('kBox').offsetWidth) { messe(); male(); } }).observe($('kBox')); // Filterreihe an oder aus, Handy gedreht
 function zeichneKarte() {
-  const s = $('karte'), b = $('kBox').getBoundingClientRect();
   ladeKasse(); if (!sicht) { const [x, y] = pos && !weitWeg() ? xy(pos) : [0, 0]; sicht = { x, y, mpp: pos && !weitWeg() ? 8 : 22 }; }
-  sicht.w = b.width; sicht.h = b.height; s.setAttribute('viewBox', `0 0 ${b.width} ${b.height}`);
+  messe();
   $('kQuelle').innerHTML = `Lagedaten: <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">${esc(stadt.geodaten.text)}</a>, ${esc(stadt.geodaten.lizenz)}.`;
   ebenen(); if (setzen) hinweis('<b>Tippe auf die richtige Stelle</b><div class="zeile"><button data-abbruch>Abbrechen</button></div>'); else if (karteOffen?.startsWith('marke:')) haltKarte(karteOffen); male(); ladeGrund();
 }

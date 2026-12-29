@@ -1,9 +1,9 @@
 {
- "am": "2026-12-29T11:57Z",
+ "am": "2026-12-29T11:58Z",
  "dateien": {
-  "./": "85f45b6d491b1508",
-  "app.css": "5a521fd5d2063be7",
-  "app.js": "9cc9eb707ac0819c",
+  "./": "3c522c1059e02f31",
+  "app.css": "630c21af3da45d0a",
+  "app.js": "3ad09c7dd6c5cd7d",
   "route.js": "94ee1373336f15d4",
   "marken.js": "ac4cf7e9017b41af",
   "kasse.js": "ce7993a4add50bfe",
