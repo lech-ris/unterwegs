@@ -61,3 +61,26 @@ test('Zufällige Anteile: Summe bleibt null, Kosten bleiben gleich', () => {
     assert.ok(R.ausgeglichen(R.salden(l, P, r))); assert.equal([...R.kosten(l, r).values()].reduce((a, b) => a + b, 0), l.reduce((a, x) => a + R.cent(x), 0));
   }
 });
+
+test('Fester Betrag: genau dieser insgesamt, der Rest nach Prozent', () => {
+  const r = [regel('r', { a: 6000, b: 4000, c: { fix: 5000 } })], l = [e('1', 'a', ['a', 'b', 'c'], 10001, { tag: '2026-01-01' }), e('2', 'b', ['a', 'b', 'c'], 5000, { tag: '2026-01-02' }), e('3', 'a', ['a'], 700, { tag: '2026-01-02' })];
+  const k = R.kosten(l, r); assert.equal(k.get('c'), 5000); assert.equal(k.get('a') + k.get('b'), 10701); assert.ok(Math.abs(k.get('b') - 4000.4) <= 1); // Restcents wechseln je Ausgabe
+  // Reicht es noch nicht, trägt c bis dahin alles
+  assert.deepEqual(Object.fromEntries(R.kosten([l[1]], [regel('r', { a: 10000, b: 0, c: { fix: 9000 } })])), { a: 0, b: 0, c: 5000 });
+  // Nur für c: trägt c auch über den Betrag hinaus. Rückgeld für alle ändert am festen Betrag nichts.
+  assert.equal(R.kosten([...l, e('4', 'a', ['c'], 6000, { tag: '2026-01-03' })], r).get('c'), 6000);
+  assert.equal(R.kosten([...l, e('5', 'a', ['a', 'b', 'c'], -1000, { tag: '2026-01-03' })], r).get('c'), 5000);
+  assert.notEqual(R.pruefzahl(l, r), R.pruefzahl(l, [regel('r', { a: 6000, b: 4000, c: { fix: 5001 } })]));
+});
+test('Zufällige feste Beträge: geht auf, ist unabhängig von der Reihenfolge, trifft den Betrag', () => {
+  let z = 5; const w = n => (z = z * 48271 % 2147483647) % n, P = ['a', 'b', 'c', 'd', 'e'];
+  for (let k = 0; k < 400; k++) {
+    const t = Object.fromEntries(P.map(p => [p, w(5)])); const teile = Object.fromEntries(P.map((p, i) => [p, i && t[p] < 2 ? { fix: w(400000) } : w(10001)])); teile.a ||= 1;
+    const l = Array.from({ length: 1 + w(40) }, (_, i) => e('e' + k + 'x' + i, P[w(5)], w(2) ? P : P.filter(() => w(2)).concat(P[w(5)]), w(20) ? w(1e5) + 1 : -w(5000) - 1, { tag: '2026-01-01' })), r = [regel('r', teile)];
+    const v = R.verteile(l, r); for (const x of l) { assert.equal([...v.get(x.id).values()].reduce((a, b) => a + b, 0), x.betrag); if (x.betrag > 0) assert.ok([...v.get(x.id).values()].every(c => c >= 0)); }
+    assert.ok(R.ausgeglichen(R.salden(l, P, r))); assert.deepEqual([...R.salden(l, P, r)].sort(), [...R.salden([...l].reverse(), P, r)].sort());
+    // Alle an allem beteiligt und genug Ausgaben: jeder feste Betrag stimmt auf den Cent
+    const voll = l.map(x => ({ ...x, fuer: P, betrag: Math.abs(x.betrag) })), summe = voll.reduce((a, x) => a + x.betrag, 0), fix = P.filter(p => R.istFix(teile[p])), F = fix.reduce((a, p) => a + teile[p].fix, 0), K = R.kosten(voll, r);
+    if (F <= summe) for (const p of fix) assert.equal(K.get(p), teile[p].fix); else assert.equal(fix.reduce((a, p) => a + K.get(p), 0), summe);
+  }
+});

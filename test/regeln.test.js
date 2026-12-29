@@ -45,11 +45,11 @@ test('Zugriffsregeln', { skip }, async t => {
   });
   await t.test('Anteile: jeder in der Gruppe legt fest, niemand ändert nachträglich', async () => {
     const an = (w, id, o = {}) => w.schreib([{ pfad: `${P}/anteile/${id}`, felder: { teile: { persona: 7500, personb: 2500 }, ab: '', autor: 'persona', ...o }, zeit: 'geaendert' }]);
-    await an(a, 'anteil1'); await an(b, 'anteil2', { autor: 'personb', ab: '2026-01-01', teile: {} });
+    await an(a, 'anteil5', { teile: { persona: 10000, personb: { fix: 50000 } } }); assert.deepEqual((await b.liste(P, 'anteile'))[0].teile.personb, { fix: 50000 }); await an(a, 'anteil1'); await an(b, 'anteil2', { autor: 'personb', ab: '2026-01-01', teile: {} });
     assert.deepEqual((await b.liste(P, 'anteile')).find(x => x.id === 'anteil1').teile, { persona: 7500, personb: 2500 });
     await nein(an(a, 'anteil1', { ab: '2026-01-02' })); await nein(an(b, 'anteil3')); await nein(an(f, 'anteil3')); await nein(f.liste(P, 'anteile')); await nein(b.schreib([{ pfad: `${P}/anteile/anteil1`, weg: true }]));
     for (const o of [{ teile: 'x' }, { ab: 'heute' }, { extra: 1 }]) await nein(an(a, 'anteil4', o));
-    await a.schreib(['anteil1', 'anteil2'].map(x => ({ pfad: `${P}/anteile/${x}`, weg: true })));
+    await a.schreib(['anteil1', 'anteil2', 'anteil5'].map(x => ({ pfad: `${P}/anteile/${x}`, weg: true })));
   });
   await t.test('Verlassen, und nur der Gründer löscht die Gruppe', async () => {
     await b.schreib([{ pfad: `${P}/geraete/${ub}`, weg: true }]); await nein(b.liste(P, 'eintraege')); await nein(b.schreib([{ pfad: P, weg: true }]));

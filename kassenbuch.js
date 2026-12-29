@@ -87,8 +87,8 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     <h2>Mit Code beitreten</h2>${eingabe('gCode', 'Gruppencode', wartend ? R.codeText(wartend) : '', 200)}<div class="zeile"><button data-k="suchen" ${wartend ? 'class="haupt"' : ''}>Gruppe suchen</button></div>
     <p class="mut">iPhone: Lege die App zuerst auf den Home-Bildschirm und tritt dann dort bei. Safari und die App auf dem Home-Bildschirm haben getrennte Daten.</p>
     <p class="mut">Gruppendaten liegen bei Google Firebase. Wer den Code kennt, kann beitreten und alles in der Gruppe sehen.</p>`;
-  const zeile = (g, e) => {
-    const n = nameIn(g), z = e.typ === 'zahlung', a = R.anteile(e, regeln(g)).get(g.ich);
+  const zeile = (g, e, V) => {
+    const n = nameIn(g), z = e.typ === 'zahlung', a = V?.get(e.id)?.get(g.ich);
     if (e.typ === 'wechsel') return `<button class="liste" data-e="${esc(e.id)}"><span><b>Geldwechsel</b><span class="mut">Kurs ${kursText(e.kurs)}. Nur für dich, keine Ausgabe</span></span><span class="r">${original(e)}<br><span class="mut">für ${eur(e.eur)}</span></span></button>`;
     return `<button class="liste" data-e="${esc(e.id)}"><span><b>${z ? `${esc(n(e.zahler))} an ${esc(n(e.fuer[0]))}` : esc(e.notiz || e.kat)}</b><span class="mut">${e.privat ? 'Nur für dich' : z ? 'Rückzahlung' : `${esc(n(e.zahler))} hat gezahlt`}${e.offen && !e.privat ? ', noch nicht gesendet' : ''}</span></span><span class="r">${original(e)}${z || e.privat ? '' : `<br><span class="mut">${a == null ? 'ohne dich' : 'dein Teil ' + eur(a)}</span>`}</span></button>`;
   };
@@ -100,7 +100,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   /* Getrennt vom Formular, damit der Abgleich die Eingabe nicht stört */
   function kassenRest() {
     const g = aktiv(), s = R.salden(liste(g), Object.keys(g.personen), regeln(g)), ich = s.get(g.ich) || 0, L = liste(g).filter(e => !e.weg).sort((a, b) => (b.tag + b.zeit + b.id).localeCompare(a.tag + a.zeit + a.id));
-    let tag = '', o = ''; for (const e of L) { if (e.tag !== tag) { tag = e.tag; o += `<h2>${tagName(tag, true)}</h2>`; } o += zeile(g, e); }
+    const V = R.verteile(L, regeln(g)); let tag = '', o = ''; for (const e of L) { if (e.tag !== tag) { tag = e.tag; o += `<h2>${tagName(tag, true)}</h2>`; } o += zeile(g, e, V); }
     return `${ids().length > 1 ? `<select id="gWahl" aria-label="Gruppe">${ids().map(id => `<option value="${id}" ${id === g.id ? 'selected' : ''}>${esc(lade(id).name)}</option>`).join('')}</select>` : ''}
     <section class="karte" style="margin-top:8px"><div class="mut">${esc(g.name)}</div><div class="gross">${ich ? (ich > 0 ? 'Du bekommst ' : 'Du schuldest ') + eur(Math.abs(ich)) : 'Alles ausgeglichen'}</div><div data-stand role="status" class="mut"></div><div class="zeile" style="margin-bottom:0"><button data-geh="vAbrechnung">Abrechnung</button><button data-geh="vGruppe">Gruppe</button></div><div class="zeile" style="margin-bottom:0"><button data-geh="vWechsel">Geldwechsel</button></div></section>
     ${kandidaten().length ? '<div class="zeile"><button data-geh="vUebernahme">' + `Aus der Reisekasse übernehmen (${kandidaten().length})</button></div>` : ''}
@@ -145,6 +145,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   }
   function teilText(b, k) {
     const g = lade(D.g), e = { id: D.id || 'neu', typ: 'ausgabe', betrag: b, waehrung: D.waehrung, kurs: k, fuer: D.fuer, tag: D.tag }, a = R.anteile(e, regeln(g));
+    if (R.hatFix(R.regelFuer(D.tag, regeln(g)))) return 'nach festgelegten Anteilen';
     return !R.gewichte(e, regeln(g)) ? `je Person ${eur(Math.round(R.cent(e) / D.fuer.length))}` : a.has(g.ich) ? `dein Teil ${eur(a.get(g.ich))}` : 'nach festgelegten Anteilen';
   }
   function info() {
@@ -299,30 +300,43 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   const giltHeute = g => { const r = R.regelFuer(tagVon(new Date()), regeln(g)); return r && Object.keys(r.teile).length ? r : null; };
   function anteilText(g) {
     const r = giltHeute(g); if (!r) return 'Alle tragen gleich viel.';
-    const ohne = personen(g).filter(p => !(p.id in r.teile));
-    return personen(g).filter(p => p.id in r.teile).map(p => `${esc(p.name)} ${prozent(r.teile[p.id])} %`).join(', ') + (r.ab ? `, ab ${tagName(r.ab)}` : '') + (ohne.length ? `. <span class="warn">${ohne.map(p => esc(p.name)).join(', ')} ohne Anteil, zahlt also nichts mit.</span>` : '');
+    const P = personen(g), ohne = P.filter(p => !(p.id in r.teile)), F = P.filter(p => R.istFix(r.teile[p.id])), w = P.filter(p => p.id in r.teile && !F.includes(p));
+    return (F.length ? F.map(p => `${esc(p.name)} fest ${eur(r.teile[p.id].fix)}`).join(', ') + '. Vom Rest ' : '') + w.map(p => `${esc(p.name)} ${prozent(r.teile[p.id])} %`).join(', ') + (r.ab ? `, ab ${tagName(r.ab)}` : '') + (ohne.length ? `. <span class="warn">${ohne.map(p => esc(p.name)).join(', ')} ohne Anteil, zahlt also nichts mit.</span>` : '');
   }
   function zeichneAnteile() {
     const g = aktiv(); if (!g) return anfang(); const P = personen(g), r = giltHeute(g);
-    T ||= { g: g.id, ab: '', w: Object.fromEntries(P.map(p => [p.id, r ? prozent(r.teile[p.id] || 0) : prozent(Math.round(10000 / P.length))])) };
-    return `<p>Lege fest, wer welchen Teil der gemeinsamen Kosten trägt.</p>${P.length < 2 ? '<p class="warn">Trage zuerst unter „Gruppe“ alle Personen ein.</p>' : ''}
-    ${P.map(p => `<div class="liste karte" style="margin-bottom:6px"><label for="t-${p.id}" style="flex:1;margin:0"><b>${p.id === g.ich ? 'Ich' : esc(p.name)}</b><span class="mut" data-kosten="${p.id}"></span></label><input id="t-${p.id}" data-teil="${p.id}" inputmode="decimal" autocomplete="off" style="width:88px;flex:none;text-align:right" value="${esc(T.w[p.id] ?? '0')}"><span>%</span></div>`).join('')}
+    if (!T) { const t = r?.teile || {}; T = { g: g.id, ab: '', fix: P.filter(p => R.istFix(t[p.id])).map(p => p.id), w: Object.fromEntries(P.map(p => [p.id, !r ? prozent(Math.round(10000 / P.length)) : R.istFix(t[p.id]) ? alsText(t[p.id].fix) : prozent(t[p.id] || 0)])) }; }
+    const fix = p => T.fix.includes(p.id);
+    return `<p>Lege fest, wer was von den gemeinsamen Kosten trägt: Prozent oder einen festen Betrag. Tippe auf % oder €, um zu wechseln.</p>${P.length < 2 ? '<p class="warn">Trage zuerst unter „Gruppe“ alle Personen ein.</p>' : ''}
+    ${P.map(p => `<div class="liste karte" style="margin-bottom:6px"><label for="t-${p.id}" style="flex:1;margin:0"><b>${p.id === g.ich ? 'Ich' : esc(p.name)}</b><span class="mut" data-kosten="${p.id}"></span></label><input id="t-${p.id}" data-teil="${p.id}" inputmode="decimal" autocomplete="off" style="width:88px;flex:none;text-align:right" value="${esc(T.w[p.id] ?? '0')}"><button data-einheit="${p.id}" style="flex:none;width:48px;padding:0" aria-label="${fix(p) ? 'Fester Betrag in Euro, zu Prozent wechseln' : 'Prozent, zu festem Betrag wechseln'}">${fix(p) ? '€' : '%'}</button></div>`).join('')}
     <div id="tInfo" role="status" style="margin:8px 0"></div><div class="zeile"><button data-k="tGleich">Alle gleich</button></div>
     <div class="bWer"><span>Gilt</span><div class="chips"><button data-ab="" aria-pressed="${!T.ab}">Für alles, auch Bisheriges</button><button data-ab="${tagVon(new Date())}" aria-pressed="${!!T.ab}">Ab heute</button></div></div>
     <div class="zeile"><button class="haupt" data-k="tSichern">Anteile festlegen</button></div>
-    <p class="mut">Sind bei einer Ausgabe nur einige beteiligt, zählt ihr Verhältnis untereinander. Beispiel: 50 % und 25 % teilen sich ein Essen zu zweit 2 zu 1.</p><p class="mut">Alle in der Gruppe sehen die Anteile und können sie ändern. Eingetragene Rückzahlungen bleiben bestehen.</p>`;
+    <p class="mut">Fester Betrag: So viel trägt die Person insgesamt, nicht je Ausgabe. Den Rest teilen sich die anderen nach Prozent. Solange die Ausgaben noch nicht reichen, trägt sie alles, woran sie beteiligt ist, bis ihr Betrag erreicht ist. Ausgaben nur für sie allein trägt sie auch darüber hinaus.</p>
+    <p class="mut">Prozent: Sind bei einer Ausgabe nur einige beteiligt, zählt ihr Verhältnis untereinander. Beispiel: 50 % und 25 % teilen sich ein Essen zu zweit 2 zu 1.</p><p class="mut">Alle in der Gruppe sehen die Anteile und können sie ändern. Eingetragene Rückzahlungen bleiben bestehen.</p>`;
   }
-  /* Teile in Hundertstel Prozent, {} für gleich, null bei ungültiger Eingabe */
+  /* Teile in Hundertstel Prozent oder { fix: Cent }, {} für gleich, t null bei ungültiger Eingabe */
+  const zahlAus = t => /^\s*0*([.,]0*)?\s*$/.test(t ?? '') ? 0 : R.betragAus(t);
   function teileAus(g) {
-    const P = personen(g), z = P.map(p => /^\s*0*([.,]0*)?\s*$/.test(T.w[p.id] ?? '') ? 0 : R.betragAus(T.w[p.id])), s = z.reduce((a, b) => a + b, 0);
-    if (z.some(x => !(x >= 0 && x <= 10000))) return { s: NaN, t: null };
+    const P = personen(g), F = P.filter(p => T.fix.includes(p.id)), W = P.filter(p => !F.includes(p)), z = W.map(p => zahlAus(T.w[p.id])), f = F.map(p => zahlAus(T.w[p.id])), s = z.reduce((a, b) => a + b, 0), nein = text => ({ t: null, text });
+    if (z.some(x => !(x >= 0 && x <= 10000))) return nein('Bitte bei Prozent nur Zahlen von 0 bis 100 eintragen');
+    if (f.some(x => !(x >= 0 && x <= 1e8))) return nein('Bitte einen gültigen Betrag eintragen');
+    if (!W.length) return nein('Mindestens eine Person muss den Rest in Prozent tragen');
     // Ein Drittel lässt sich nicht genau eintippen: 33,33 dreimal ist erlaubt
-    return { s, t: Math.abs(s - 10000) > P.length ? null : z.every(x => x === z[0]) ? {} : Object.fromEntries(P.map((p, i) => [p.id, z[i]])) };
+    if (Math.abs(s - 10000) > W.length) return nein(`Prozente zusammen ${prozent(s)} %, ${s < 10000 ? `es fehlen ${prozent(10000 - s)} %` : `${prozent(s - 10000)} % zu viel`}`);
+    return { text: F.length ? `Fest zusammen ${eur(f.reduce((a, b) => a + b, 0))}, der Rest zu 100 % verteilt` : 'Zusammen 100 %', t: !F.length && z.every(x => x === z[0]) ? {} : Object.fromEntries([...W.map((p, i) => [p.id, z[i]]), ...F.map((p, i) => [p.id, { fix: f[i] }])]) };
+  }
+  /* Beim Wechsel auf einen festen Betrag übernehmen die anderen dessen Prozente im gleichen Verhältnis */
+  function einheit(g, id) {
+    if (T.fix.includes(id)) { T.fix = T.fix.filter(p => p !== id); T.w[id] = personen(g).every(p => p.id === id || T.fix.includes(p.id)) ? '100' : '0'; return; }
+    T.fix.push(id); T.w[id] = '';
+    const W = personen(g).filter(p => !T.fix.includes(p.id)), z = W.map(p => zahlAus(T.w[p.id]) || 0), s = z.reduce((a, b) => a + b, 0);
+    W.forEach((p, i) => { T.w[p.id] = prozent(Math.round(s > 0 ? z[i] / s * 10000 : 10000 / W.length)); });
   }
   function tInfo() {
-    const g = aktiv(); if (!g || !T || !$('tInfo')) return; const { s, t } = teileAus(g), alt = R.kosten(liste(g), regeln(g)), neu = t && R.kosten(liste(g), [...regeln(g), { id: 'neu', teile: t, ab: T.ab, geaendert: '9999-01-01T00:00:00Z' }]);
+    const g = aktiv(); if (!g || !T || !$('tInfo')) return; const { t, text } = teileAus(g), alt = R.kosten(liste(g), regeln(g)), neu = t && R.kosten(liste(g), [...regeln(g), { id: 'neu', teile: t, ab: T.ab, geaendert: '9999-01-01T00:00:00Z' }]);
     for (const e of document.querySelectorAll('[data-kosten]')) { const p = e.dataset.kosten, a = alt.get(p) || 0, n = neu ? neu.get(p) || 0 : a; e.textContent = `trägt bisher ${eur(a)}${n !== a ? `, neu ${eur(n)}` : ''}`; }
-    $('tInfo').className = t ? 'mut' : 'warn'; $('tInfo').textContent = t ? 'Zusammen 100 %' : Number.isNaN(s) ? 'Bitte nur Zahlen von 0 bis 100 eintragen' : `Zusammen ${prozent(s)} %, ${s < 10000 ? `es fehlen ${prozent(10000 - s)} %` : `${prozent(s - 10000)} % zu viel`}`;
+    $('tInfo').className = t ? 'mut' : 'warn'; $('tInfo').textContent = text;
     const b = document.querySelector('[data-k=tSichern]'); b.disabled = !t; delete b.dataset.sicher; b.classList.remove('warn'); b.textContent = 'Anteile festlegen'; // geänderte Zahlen neu bestätigen lassen
   }
   async function sichereAnteile() {
@@ -378,7 +392,8 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     if (k === 'alle') { D.fuer = personen(lade(D.g)).map(p => p.id); return anders(); }
     if (k === 'weg' && sicher(b, 'Wirklich löschen?')) { aendere(D.g, x => { const e = x.eintraege[D.id]; if (e.privat) delete x.eintraege[D.id]; else { e.weg = true; e.offen = (e.offen || 0) + 1 + Date.now() % 1e6; } }); D = null; halte(); toast('Gelöscht'); neuGezeichnet(); history.back(); return abgleich(); }
     if ('ab' in d) { T.ab = d.ab; return zeichne('vAnteile', true); }
-    if (k === 'tGleich') { for (const p of personen(g)) T.w[p.id] = prozent(Math.round(10000 / personen(g).length)); return zeichne('vAnteile', true); }
+    if (d.einheit) { einheit(g, d.einheit); zeichne('vAnteile', true); return $('t-' + d.einheit).focus(); }
+    if (k === 'tGleich') { T.fix = []; for (const p of personen(g)) T.w[p.id] = prozent(Math.round(10000 / personen(g).length)); return zeichne('vAnteile', true); }
     if (k === 'tSichern') { if (sicher(b, 'Gilt für alle. Nochmal tippen')) netz(b, sichereAnteile); return; }
     if (k === 'xWeg' && sicher(b, 'Wirklich löschen?')) { const war = wechsel(g)[0].id === X.id, n = aendere(g.id, x => { delete x.eintraege[X.id]; }); if (n && war) kursNach(n, X.waehrung, X.kurs); X = null; toast('Gelöscht'); neuGezeichnet(); return history.back(); }
     if (k === 'voll') return abgleich(true);
@@ -411,13 +426,12 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   document.addEventListener('visibilitychange', () => { if (!document.hidden) abgleich(); });
   setInterval(() => { if (sicht && !document.hidden) abgleich(); }, 20000);
   abgleich();
-  const meinTeil = (e, g) => { const w = R.gewichte(e, regeln(g)); return w ? w[[...new Set(e.fuer)].sort().indexOf(g.ich)] / w.reduce((a, b) => a + b, 0) : 1 / e.fuer.length; };
 
   return {
     zeichne, titel: v => TITEL[v] || '', schnell: () => { tippen = true; geh('vKasse'); },
     einladung: t => { wartend = R.codeAus(t); if (!wartend) return false; if (ids().includes(wartend)) { merke('gruppe', wartend); wartend = ''; } else if (ids().length) { geh('vGruppe'); neuDabei = true; $('vGruppe').innerHTML = anfang(true); return true; } geh('vKasse'); return true; },
     /* Für die Karte: privat ganz, sonst nur der eigene Anteil */
-    ausgaben: () => ids().flatMap(id => { const g = lade(id); return liste(g).filter(e => !e.weg && e.typ === 'ausgabe' && e.fuer.includes(g.ich)).map(e => ({ id: e.id, tag: e.tag, zeit: e.zeit, betrag: Math.round(e.betrag * meinTeil(e, g)) / 100, waehrung: e.waehrung, kurs: e.kurs, art: e.kat, notiz: e.notiz, lat: e.lat, lon: e.lon, korrigiert: false, genau: null, euro: R.anteile(e, regeln(g)).get(g.ich) / 100, teil: e.privat ? '' : `Dein Anteil von ${original(e)}, gezahlt von ${nameIn(g)(e.zahler)}` })); }),
+    ausgaben: () => ids().flatMap(id => { const g = lade(id), V = R.verteile(liste(g), regeln(g)); return liste(g).filter(e => !e.weg && e.typ === 'ausgabe' && V.get(e.id).get(g.ich)).map(e => ({ id: e.id, tag: e.tag, zeit: e.zeit, betrag: Math.round(e.betrag * V.get(e.id).get(g.ich) / R.cent(e)) / 100, waehrung: e.waehrung, kurs: e.kurs, art: e.kat, notiz: e.notiz, lat: e.lat, lon: e.lon, korrigiert: false, genau: null, euro: V.get(e.id).get(g.ich) / 100, teil: e.privat ? '' : `Dein Anteil von ${original(e)}, gezahlt von ${nameIn(g)(e.zahler)}` })); }),
     uebernommen,
   };
 }
