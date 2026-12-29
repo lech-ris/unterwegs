@@ -4,6 +4,7 @@ import { kassenbuch } from './kassenbuch.js';
 import firebase from './firebase-config.js';
 import { meter, peilung, hatOrt, nahe, uhr, netz, ort, routen } from './route.js';
 import { hilfe } from './hilfe.js';
+import * as Z from './notizen.js';
 
 const $ = i => document.getElementById(i), K = 'unterwegs:';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -38,14 +39,14 @@ const pfeil = g => `<button class="pfeil" data-kompass aria-label="Richtung ${hi
 function zeige(v) {
   ansicht = v;
   for (const e of document.querySelectorAll('main')) e.classList.toggle('hide', e.id !== v);
-  for (const b of $('fuss').children) b.classList.toggle('an', b.dataset.v === (H && (H.titel(v) || v === 'vMehr' || v === 'vPlan') ? 'vHilfe' : B?.titel(v) ? 'vKasse' : v));
+  for (const b of $('fuss').children) b.classList.toggle('an', b.dataset.v === (H && (H.titel(v) || Notiz.titel(v) || v === 'vMehr' || v === 'vPlan') ? 'vHilfe' : B?.titel(v) ? 'vKasse' : v));
   $('zurueck').classList.toggle('hide', v === 'vStart');
-  $('titel').textContent = v === 'vRoute' ? ziel.name : v === 'vMehr' ? 'Einstellungen' : v === 'vPlan' ? 'Fahrpläne' : v === 'vMarke' ? 'Mein Ort' : v === 'vOrte' ? 'Meine Orte' : v === 'vSuche' ? (suchFuer === 'start' ? 'Start wählen' : suchFuer === 'hotel' ? 'Halt beim Hotel' : 'Wohin?') : H?.titel(v) || B?.titel(v) || stadt.name;
+  $('titel').textContent = v === 'vRoute' ? ziel.name : v === 'vMehr' ? 'Einstellungen' : v === 'vPlan' ? 'Fahrpläne' : v === 'vMarke' ? 'Mein Ort' : v === 'vOrte' ? 'Meine Orte' : v === 'vSuche' ? (suchFuer === 'start' ? 'Start wählen' : suchFuer === 'hotel' ? 'Halt beim Hotel' : 'Wohin?') : H?.titel(v) || Notiz.titel(v) || B?.titel(v) || stadt.name;
   scrollTo(0, 0);
-  if (v === 'vStart') zeichneStart(); if (v === 'vKarte') zeichneKarte(); if (v !== 'vKarte') { setzen = null; if (!karteOffen || punkt) blattZu(); } if (v === 'vOrte') zeichneOrte(); if (v === 'vMarke') zeichneMarke(); if (v === 'vPlan') zeichnePlan(); if (v === 'vMehr') zeichneMehr(); H?.zeichne(v); B?.zeichne(v);
+  if (v === 'vStart') zeichneStart(); if (v === 'vKarte') zeichneKarte(); if (v !== 'vKarte') { setzen = null; if (!karteOffen || punkt) blattZu(); } if (v === 'vOrte') zeichneOrte(); if (v === 'vMarke') zeichneMarke(); if (v === 'vPlan') zeichnePlan(); if (v === 'vMehr') zeichneMehr(); H?.zeichne(v); Notiz.zeichne(v); B?.zeichne(v);
 }
 const geh = (v, neu = true) => { if (neu && v !== ansicht) history.pushState({ v }, ''); zeige(v); };
-addEventListener('popstate', e => zeige(e.state?.v === 'vTafel' && !H?.gibt('vTafel') ? 'vHilfe' : e.state?.v === 'vMarke' && !marke() ? 'vOrte' : e.state?.v === 'vRoute' && !ziel ? 'vStart' : e.state?.v || 'vStart'));
+addEventListener('popstate', e => zeige(e.state?.v === 'vTafel' && !H?.gibt('vTafel') ? 'vHilfe' : !Notiz.gibt(e.state?.v) ? 'vNotizen' : e.state?.v === 'vMarke' && !marke() ? 'vOrte' : e.state?.v === 'vRoute' && !ziel ? 'vStart' : e.state?.v || 'vStart'));
 $('zurueck').onclick = () => history.state?.v ? history.back() : zeige('vStart');
 $('fuss').onclick = e => { const v = e.target.dataset.v; if (v) geh(v); };
 
@@ -478,7 +479,7 @@ function zeichneOrte() {
   $('oDatei').onchange = async e => {
     const f = e.target.files[0]; if (!f) return; e.target.value = '';
     $('oVorschau').innerHTML = '<p class="mut">Wird gelesen …</p>';
-    try { const r = await M.liesDatei(f, p => inStadt(p) ? stadt.name : ''); vorschau = { ...r, neu: M.zuUebernehmen(r.orte, marken, r.eigene) }; } catch { vorschau = { orte: [], neu: [] }; }
+    try { const r = await M.liesDatei(f, p => inStadt(p) ? stadt.name : ''); vorschau = { ...r, neu: M.zuUebernehmen(r.orte, marken, r.eigene), notizenNeu: Z.zuUebernehmen(r.notizen, Notiz.alle()) }; } catch { vorschau = { orte: [], neu: [], notizenNeu: [] }; }
     zeichneVorschau();
   };
 }
@@ -493,9 +494,15 @@ function zeichneVorschau() {
   const v = vorschau; if (!v) return $('oVorschau').innerHTML = '';
   const je = {}; for (const o of v.neu) (je[o.liste] ||= []).push(o);
   const ohne = v.neu.filter(o => !hatOrt(o)).length;
-  $('oVorschau').innerHTML = `<div class="karte">${v.neu.length ? `<b>${v.neu.length} neue Orte gefunden</b><p class="mut">Welche Listen willst du übernehmen?${ohne ? ` ${ohne} haben keine Koordinaten.` : ''}</p>${Object.entries(je).sort((a, b) => b[1].length - a[1].length).map(([l, x]) => `<label class="wahl"><input type="checkbox" value="${esc(l)}" checked> ${esc(l)} (${x.length})</label>`).join('')}<div class="zeile"><button data-o="verwerfen">Abbrechen</button><button data-o="uebernehmen" class="haupt">Übernehmen</button></div>` : `<b>${v.orte.length ? 'Alles schon da' : 'Keine Orte gefunden'}</b><p class="mut">${v.orte.length ? 'Die Orte aus dieser Datei hast du bereits.' : 'Erwartet wird eine Sicherung aus dieser App oder der Export von Google Takeout.'}</p>`}</div>`;
+  $('oVorschau').innerHTML = `<div class="karte">${v.neu.length || v.notizenNeu.length ? `<b>${[v.neu.length && v.neu.length + ' neue Orte', v.notizenNeu.length && v.notizenNeu.length + ' neue Notizen'].filter(Boolean).join(' und ')} gefunden</b><p class="mut">Was willst du übernehmen?${ohne ? ` ${ohne} haben keine Koordinaten.` : ''}</p>${Object.entries(je).sort((a, b) => b[1].length - a[1].length).map(([l, x]) => `<label class="wahl"><input type="checkbox" value="${esc(l)}" checked> ${esc(l)} (${x.length})</label>`).join('')}${v.notizenNeu.length ? `<label class="wahl"><input type="checkbox" id="oNotizen" checked> Notizen und Erfahrungen (${v.notizenNeu.length})</label>` : ''}<div class="zeile"><button data-o="verwerfen">Abbrechen</button><button data-o="uebernehmen" class="haupt">Übernehmen</button></div>` : `<b>${v.orte.length || v.notizen?.length ? 'Alles schon da' : 'Keine Orte gefunden'}</b><p class="mut">${v.orte.length || v.notizen?.length ? 'Alles aus dieser Datei hast du bereits.' : 'Erwartet wird eine Sicherung aus dieser App oder der Export von Google Takeout.'}</p>`}</div>`;
 }
 const herunter = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+/* Orte und Notizen in eine Datei. „Verschicken“ nimmt nur Orte mit, Notizen sind privat. */
+async function alleSichern(b) {
+  b.disabled = true;
+  try { const t = Date.now(), tag = new Date().toISOString().slice(0, 10); herunter(await M.sicherung(marken, Notiz.alle()), `unterwegs-sicherung-${tag}.json`); merke('sicherung', t); zeige(ansicht); toast('Sicherung liegt in den Downloads'); } catch { toast('Sicherung nicht möglich'); b.disabled = false; }
+}
+const Notiz = Z.notizen({ $, esc, lies, merke, geh, teile, sicher, glatt, sichern: alleSichern, neueId: M.neueId });
 $('vOrte').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.offen) return oeffne(b.dataset.offen);
@@ -506,13 +513,13 @@ $('vOrte').onclick = async e => {
   if (was === 'mehr') { mehr += 200; zeichneOrtListe(); }
   if (was === 'verwerfen') { vorschau = null; zeichneVorschau(); }
   if (was === 'uebernehmen') {
-    const an = new Set([...$('oVorschau').querySelectorAll('input:checked')].map(x => x.value)), l = vorschau.neu.filter(o => an.has(o.liste)); if (!l.length) return toast('Keine Liste gewählt');
+    const an = new Set([...$('oVorschau').querySelectorAll('input:checked:not(#oNotizen)')].map(x => x.value)), l = vorschau.neu.filter(o => an.has(o.liste)), z = $('oNotizen')?.checked ? vorschau.notizenNeu : []; if (!l.length && !z.length) return toast('Nichts gewählt');
     const f = new Set(l.flatMap(o => o.fotos));
-    try { await M.sichereMitFotos(l, vorschau.fotos.filter(x => f.has(x.id))); marken = await M.alle(); vorschau = null; navigator.storage?.persist?.().catch(() => {}); zeichneOrte(); scrollTo(0, 0); toast(l.length + ' Orte übernommen'); } catch (e) { fehler(e); }
+    try { await M.sichereMitFotos(l, vorschau.fotos.filter(x => f.has(x.id))); marken = await M.alle(); if (z.length) Notiz.uebernimm(z); vorschau = null; navigator.storage?.persist?.().catch(() => {}); zeichneOrte(); scrollTo(0, 0); toast(l.length + z.length + ' Einträge übernommen'); } catch (e) { fehler(e); }
   }
   if (was === 'umbenennen') { const n = $('oName').value.trim(); if (!n || n === filter.liste) return; const l = marken.filter(o => o.liste === filter.liste); for (const o of l) { o.liste = n; o.geaendert = Date.now(); } try { await M.sichere(...l); filter.liste = n; zeichneOrte(); } catch (e) { fehler(e); } }
   if (was === 'listeweg') { const l = marken.filter(o => o.liste === filter.liste); if (!sicher(b, `Wirklich ${l.length} Orte löschen?`)) return; try { await M.entferne(l); marken = marken.filter(o => !l.includes(o)); filter.liste = ''; zeichneOrte(); } catch (e) { fehler(e); } }
-  if (was === 'sichern') { b.disabled = true; try { const t = Date.now(); herunter(await M.sicherung(marken), `unterwegs-orte-${tag}.json`); merke('sicherung', t); zeichneOrte(); toast('Sicherung liegt in den Downloads'); } catch { toast('Sicherung nicht möglich'); b.disabled = false; } }
+  if (was === 'sichern') alleSichern(b);
   if (was === 'schicken') {
     b.disabled = true;
     try {

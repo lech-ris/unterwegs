@@ -12,6 +12,7 @@ Statische Web-App ohne Server, ohne Anmeldung, ohne Build. Läuft nach dem erste
 | `staedte/bangkok-karte.json` | Hauptstraßen, Wasserflächen, Kanäle und Verlauf der Kanalboote für die Karte |
 | `marken.js` | Eigene Orte: Speicher, Sicherungsdatei, Import aus Google Takeout |
 | `hilfe.js`, `sprache.js` | Hilfe: Notruf, Regeln, Zeigebilder, Sätze, Zahlen, Anleitung. Kennt kein Land |
+| `notizen.js` | Eigene Notizen und Erfahrungen, nur auf dem Gerät (localStorage `unterwegs:notizen`), Teil der Sicherungsdatei |
 | `laender/thailand.json` | Alle Landesinhalte samt Quellen und Stand |
 | `bilder.json` | Zeigebilder (Noto Emoji) |
 | `kasse.js` | Ausgaben aus der Reisekasse für die Karte, nur lesend |
