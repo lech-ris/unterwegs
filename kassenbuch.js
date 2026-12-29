@@ -111,27 +111,34 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     const g = D && lade(D.g); if (!g) return '<p class="mut">Keine Ausgabe offen.</p>';
     const alt = D.id && g.eintraege[D.id], fremd = alt && alt.autor !== g.ich, n = nameIn(g);
     if (alt && (fremd || alt.typ === 'zahlung')) return `<section class="karte"><div class="gross">${original(alt)}</div><b>${alt.typ === 'zahlung' ? 'Rückzahlung' : esc(alt.notiz || alt.kat)}</b><p class="mut">${tagName(alt.tag, true)}, ${esc(alt.zeit)}<br>${esc(n(alt.zahler))} ${alt.typ === 'zahlung' ? 'an ' + esc(n(alt.fuer[0])) : 'hat gezahlt, für ' + alt.fuer.map(p => esc(n(p))).join(', ')}${alt.waehrung !== 'EUR' ? `<br>${eur(R.cent(alt))}, Kurs ${String(alt.kurs).replace('.', ',')}` : ''}</p><p class="mut">Eingetragen von ${esc(n(alt.autor))}.${fremd ? ` Nur ${esc(n(alt.autor))} kann das ändern.` : ''}</p>${fremd ? '' : '<div class="zeile"><button data-k="weg">Löschen</button></div>'}</section>`;
-    const leute = personen(g), extra = [...new Set([D.zahler, ...D.fuer])].filter(p => !leute.some(l => l.id === p)).map(id => ({ id, name: n(id) })), alle = [...leute, ...extra];
-    const chip = (art, p, an) => `<button type="button" data-${art}="${esc(p.id)}" aria-pressed="${an}">${esc(p.name)}${p.id === g.ich ? ' (du)' : ''}</button>`;
+    // Alles Wichtige liegt über der geöffneten Tastatur, deshalb steht Sichern oben neben dem Betrag
     return `<form id="bForm" autocomplete="off">
-    <div class="zeile"><input id="bBetrag" inputmode="decimal" enterkeyhint="done" placeholder="0" aria-label="Betrag" style="font-size:26px;height:60px;flex:3" value="${esc(D.betrag)}"><button type="button" data-k="waehrung" style="font-size:20px" aria-label="Währung wechseln">${zeichen(D.waehrung)}</button></div>
-    <div id="bInfo" class="mut" role="status"></div>
-    <div class="chips">${ARTEN.map(a => `<button type="button" data-kat="${a}" aria-pressed="${D.kat === a}">${a}</button>`).join('')}</div>
-    <input id="bNotiz" maxlength="200" placeholder="Wofür? (optional)" aria-label="Wofür" value="${esc(D.notiz)}">
-    ${D.privat ? '' : `<h2>Wer hat gezahlt?</h2><div class="chips">${alle.map(p => chip('zahler', p, D.zahler === p.id)).join('')}</div><h2>Für wen?</h2><div class="chips"><button type="button" data-k="alle">Alle</button>${alle.map(p => chip('fuer', p, D.fuer.includes(p.id))).join('')}</div>`}
-    ${alt && !alt.privat ? '' : `<label class="wahl"><input type="checkbox" id="bPrivat" ${D.privat ? 'checked' : ''}> Nur für mich, niemand sonst sieht es</label>`}
-    ${D.privat || D.lat == null ? '' : `<label class="wahl"><input type="checkbox" id="bOrt" ${D.ortTeilen ? 'checked' : ''}> Ort mit der Gruppe teilen</label>`}
-    <details><summary>Datum, Uhrzeit, Kurs</summary><div class="zeile"><input type="date" id="bTag" aria-label="Datum" value="${esc(D.tag)}"><input type="time" id="bZeit" aria-label="Uhrzeit" value="${esc(D.zeit)}"></div>${D.waehrung === 'EUR' ? '' : `<label for="bKurs">${esc(D.waehrung)} für 1 Euro</label><input id="bKurs" inputmode="decimal" value="${esc(String(D.kurs || kurs(D.waehrung) || '').replace('.', ','))}">`}</details>
-    <div class="zeile"><button class="haupt" style="min-height:56px;font-size:18px">${D.id ? 'Ändern' : 'Sichern'}</button></div>${D.id ? '<div class="zeile"><button type="button" data-k="weg">Löschen</button></div>' : ''}</form>`;
+    <div class="bZeile"><input id="bBetrag" inputmode="decimal" enterkeyhint="done" placeholder="0" aria-label="Betrag" value="${esc(D.betrag)}"><button type="button" data-k="waehrung" id="bGeld" aria-label="Währung wechseln"></button><button class="haupt" id="bOk">${D.id ? 'Ändern' : 'Sichern'}</button></div>
+    <div id="bInfo" class="mut" role="status"></div><div id="bArten"></div>
+    <input id="bNotiz" enterkeyhint="done" maxlength="200" placeholder="Wofür? (optional)" aria-label="Wofür" value="${esc(D.notiz)}">
+    <div id="bLeute"></div><div id="bMehr"></div>${D.id ? '<div class="zeile"><button type="button" data-k="weg">Löschen</button></div>' : ''}</form>`;
+  }
+  /* Nur die Knöpfe neu zeichnen: Ein ersetztes Eingabefeld würde die Tastatur schließen */
+  let mehr = false;
+  function buchungTeile() {
+    const g = D && lade(D.g); if (!g || !$('bForm')) return;
+    const alt = D.id && g.eintraege[D.id], n = nameIn(g), leute = personen(g), extra = [...new Set([D.zahler, ...D.fuer])].filter(p => !leute.some(l => l.id === p)).map(id => ({ id, name: n(id) })), alle = [...leute, ...extra].sort((a, b) => (b.id === g.ich) - (a.id === g.ich));
+    const chip = (art, p, an) => `<button type="button" data-${art}="${esc(p.id)}" aria-pressed="${an}">${p.id === g.ich ? 'Ich' : esc(p.name)}</button>`;
+    $('bGeld').textContent = zeichen(D.waehrung);
+    $('bArten').innerHTML = ARTEN.map(a => `<button type="button" data-kat="${a}" aria-pressed="${D.kat === a}">${a}</button>`).join('');
+    $('bLeute').innerHTML = D.privat ? '' : `<div class="bWer" role="group" aria-label="Wer hat gezahlt?"><span>Zahlt</span><div class="chips">${alle.map(p => chip('zahler', p, D.zahler === p.id)).join('')}</div></div><div class="bWer" role="group" aria-label="Für wen?"><span>Für</span><div class="chips">${alle.length > 1 ? `<button type="button" data-k="alle" aria-pressed="${leute.every(p => D.fuer.includes(p.id))}">Alle</button>` : ''}${alle.map(p => chip('fuer', p, D.fuer.includes(p.id))).join('')}</div></div>`;
+    $('bMehr').innerHTML = `<div class="chips">${alt && !alt.privat ? '' : `<button type="button" data-k="privat" aria-pressed="${D.privat}">Nur für mich</button>`}${D.privat || D.lat == null ? '' : `<button type="button" data-k="ort" aria-pressed="${D.ortTeilen}">Ort teilen</button>`}<button type="button" data-k="mehr" aria-expanded="${mehr}">Datum, Kurs ${mehr ? '▴' : '▾'}</button></div>
+    ${D.privat ? '<p class="mut" style="margin:0">Niemand sonst sieht diesen Eintrag.</p>' : ''}${mehr ? `<div class="zeile"><input type="date" id="bTag" aria-label="Datum" value="${esc(D.tag)}"><input type="time" id="bZeit" aria-label="Uhrzeit" value="${esc(D.zeit)}"></div>${D.waehrung === 'EUR' ? '' : `<label for="bKurs">${esc(D.waehrung)} für 1 Euro</label><input id="bKurs" inputmode="decimal" value="${esc(String(D.kurs || kurs(D.waehrung) || '').replace('.', ','))}">`}` : ''}`;
+    info();
   }
   function info() {
     const e = $('bInfo'), b = R.betragAus(D.betrag), k = kursZahl(); if (!e) return;
-    e.textContent = !b ? '' : !k ? 'Kein Kurs. Bitte unten bei „Datum, Uhrzeit, Kurs“ eintragen.' : (D.waehrung === 'EUR' ? '' : eur(R.cent({ betrag: b, waehrung: D.waehrung, kurs: k })) + (D.privat || D.fuer.length < 2 ? '' : ', ')) + (D.privat || D.fuer.length < 2 ? '' : `je Person ${eur(Math.round(R.cent({ betrag: b, waehrung: D.waehrung, kurs: k }) / D.fuer.length))}`);
+    e.textContent = !b ? '' : !k ? 'Kein Kurs. Bitte unter „Datum, Kurs“ eintragen.' : (D.waehrung === 'EUR' ? '' : eur(R.cent({ betrag: b, waehrung: D.waehrung, kurs: k })) + (D.privat || D.fuer.length < 2 ? '' : ', ')) + (D.privat || D.fuer.length < 2 ? '' : `je Person ${eur(Math.round(R.cent({ betrag: b, waehrung: D.waehrung, kurs: k }) / D.fuer.length))}`);
   }
   function sichere() {
     const g = lade(D.g), b = R.betragAus(D.betrag), k = kursZahl(); if (!g) return;
     if (!b) { toast('Bitte einen Betrag eingeben'); return $('bBetrag').focus(); }
-    if (!(k > 0)) { toast('Bitte den Wechselkurs eintragen'); $('bKurs').closest('details').open = true; return $('bKurs').focus(); }
+    if (!(k > 0)) { toast('Bitte den Wechselkurs eintragen'); mehr = true; buchungTeile(); return $('bKurs').focus(); }
     if (!D.privat && !D.fuer.length) return toast('Bitte wählen, für wen');
     if (!D.tag) return toast('Bitte ein Datum wählen');
     const id = D.id || R.kennung(), alt = g.eintraege[id], ort = D.hier && D.tag !== tagVon(new Date()) ? { lat: null, lon: null } : { lat: D.lat, lon: D.lon }; // nachgetragen: der jetzige Ort wäre falsch
@@ -206,12 +213,12 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     if (!still) fund = null; if (sicht === 'vGruppe' && v !== 'vGruppe') neuDabei = false;
     sicht = TITEL[v] ? v : ''; if (!sicht) return;
     const offen = still && $(v).querySelector('details')?.open; $(v).innerHTML = ZEICHNE[v](); if (offen) $(v).querySelector('details').open = true;
-    stand(); if (v === 'vBuchung') info();
+    stand(); if (v === 'vBuchung') { mehr = false; buchungTeile(); }
     if (v === 'vKasse' && $('gWahl')) $('gWahl').onchange = e => { merke('gruppe', e.target.value); zeichne('vKasse'); abgleich(); };
     if (!still && ['vKasse', 'vAbrechnung'].includes(v)) abgleich(v === 'vAbrechnung');
     if (v === 'vBuchung' && D && !D.id && !D.betrag) $('bBetrag')?.focus();
   }
-  const anders = () => { const auf = $('vBuchung').querySelector('details')?.open; halte(); $('vBuchung').innerHTML = zeichneBuchung(); if (auf) $('vBuchung').querySelector('details').open = true; info(); };
+  const anders = () => { halte(); buchungTeile(); };
   function klick(ev) {
     const b = ev.target.closest('button'), g = aktiv(); if (!b) return; const d = b.dataset, k = d.k;
     if (d.geh) return geh(d.geh);
@@ -230,6 +237,9 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     }
     if (k === 'neu') { if (!D || D.id || D.quelle || D.g !== g.id || !D.betrag) entwurf(g); return geh('vBuchung'); }
     if (k === 'waehrung') { D.waehrung = D.waehrung === 'EUR' ? stadt().waehrung.code : 'EUR'; D.kurs = ''; return anders(); }
+    if (k === 'privat') { D.privat = !D.privat; return anders(); }
+    if (k === 'ort') { D.ortTeilen = !D.ortTeilen; return anders(); }
+    if (k === 'mehr') { mehr = !mehr; return buchungTeile(); }
     if (k === 'alle') { D.fuer = personen(lade(D.g)).map(p => p.id); return anders(); }
     if (k === 'weg' && sicher(b, 'Wirklich löschen?')) { aendere(D.g, x => { const e = x.eintraege[D.id]; if (e.privat) delete x.eintraege[D.id]; else { e.weg = true; e.offen = (e.offen || 0) + 1 + Date.now() % 1e6; } }); D = null; halte(); toast('Gelöscht'); neuGezeichnet(); history.back(); return abgleich(); }
     if (k === 'voll') return abgleich(true);
@@ -246,7 +256,8 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   for (const v of Object.keys(TITEL)) $(v).onclick = klick;
   $('vBuchung').onsubmit = e => { e.preventDefault(); sichere(); };
   $('vBuchung').oninput = e => { const k = { bBetrag: 'betrag', bNotiz: 'notiz', bTag: 'tag', bZeit: 'zeit', bKurs: 'kurs' }[e.target.id]; if (k) { D[k] = e.target.value; halte(); info(); } };
-  $('vBuchung').onchange = e => { if (e.target.id === 'bPrivat') { D.privat = e.target.checked; anders(); } if (e.target.id === 'bOrt') { D.ortTeilen = e.target.checked; halte(); } };
+  // Antippen eines Knopfs darf die Tastatur nicht schließen
+  for (const t of ['pointerdown', 'mousedown']) $('vBuchung').addEventListener(t, e => { if (e.target.closest('button')) e.preventDefault(); });
   $('vGruppe').onchange = e => { const id = e.target.dataset.name, n = nameOk(e.target.value), g = aktiv(); if (!id) return; if (!n) { e.target.value = g.personen[id].name; return; } aendere(g.id, x => { x.personen[id].name = n; x.personen[id].offen = 1; }); abgleich(); };
   addEventListener('online', () => abgleich()); addEventListener('offline', () => { fehler = 'Kein Netz'; stand(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) abgleich(); });

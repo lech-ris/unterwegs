@@ -77,3 +77,6 @@ dialog{border:0;border-radius:13px;background:var(--card);color:var(--ink);paddi
 @media(max-width:389px){#fuss button{font-size:13px}}
 #kFilter{display:flex;gap:6px;width:100%}#kFilter>*{pointer-events:auto;height:44px;font-size:14px;padding:0 8px}#kFilter select{flex:1}#kFilter button{flex:none;color:var(--ink);font-weight:700}
 #kOben .geld rect{fill:#0b6b5e;stroke:#fff;stroke-width:2}#kOben .geld path{fill:#0b6b5e}#kOben .geld text{fill:#fff;stroke:none;font-weight:700;text-anchor:middle}
+#bForm{padding-top:2px}.bZeile{display:flex;gap:6px}#bBetrag{flex:1;height:50px;font-size:24px;font-weight:600}#bGeld{width:48px;padding:0;font-size:19px;flex:none}#bOk{padding:0 16px;font-size:17px;flex:none}
+#bInfo{min-height:20px;margin:1px 2px 3px;font-size:13px}#bArten{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:6px}#bArten button{min-height:38px;padding:0;font-size:13px}#bArten [aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);font-weight:600}#bNotiz{height:42px}
+.bWer{display:flex;align-items:flex-start;gap:6px;margin-top:6px}.bWer>span{flex:none;width:40px;line-height:38px;font-size:14px;color:var(--mut)}#bForm .chips{margin:0;gap:5px}#bForm .chips button{min-height:38px;padding:0 11px}#bMehr{margin-top:6px}
