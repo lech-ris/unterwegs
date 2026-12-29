@@ -189,7 +189,7 @@ $('treffer').onclick = e => {
 const ortVon = k => { const o = typeof k === 'string' && k.startsWith('marke:') && marken.find(o => 'marke:' + o.id === k); return o ? { name: o.name, lat: o.lat, lon: o.lon } : ort(stadt, k); };
 function los(k) {
   const o = k?.halt ? { ...ort(stadt, k.halt), name: 'Hotel' } : k?.punkt ? { name: 'Punkt auf der Karte', ...k.punkt } : ortVon(k); if (!o) return;
-  ziel = o; schritt = 0; wahl = 0; wann = null; start = null; letzteRechnung = null; gewaehlt = null;
+  routeWeg(); ziel = o; schritt = 0; wahl = 0; wann = null; start = null; letzteRechnung = null; gewaehlt = null;
   if (o.key && !k.halt) {
     const z = lies(sk('oft'), {}); z[o.key] = (z[o.key] || 0) + 1; merke(sk('oft'), z);
     merke(sk('zuletzt'), [o.key, ...lies(sk('zuletzt'), []).filter(x => x !== o.key)].slice(0, 5));
@@ -251,7 +251,7 @@ $('route').onclick = e => {
   if (e.target.closest('[data-start]')) return sucheAuf('start');
   const s = e.target.closest('[data-schritt]'); if (!s) return;
   schritt += +s.dataset.schritt;
-  if (schritt >= liste[wahl].schritte.length) { toast('Angekommen'); schritt = 0; return zeige('vStart'); }
+  if (schritt >= liste[wahl].schritte.length) { toast('Angekommen'); schritt = 0; routeWeg(); return zeige('vStart'); }
   zeichneRoute();
 };
 /* Alle Wege nebeneinander, der gewählte ist umrandet */
@@ -274,7 +274,7 @@ $('varianten').onclick = e => { const b = e.target.closest('button'); if (!b) re
 const wasserwege = () => Object.fromEntries(Object.entries(grund?.boote || {}).map(([k, d]) => { const l = []; for (let i = 0, a = 0, b = 0; i < d.length; i += 2) l.push([(a += d[i]) / 1e5, (b += d[i + 1]) / 1e5]); return [k, l]; }));
 function zeigeRoute() {
   const x = $('kHalt').querySelector('.wege')?.scrollLeft || 0; routeAn = true; punkt = null; ebenen();
-  blatt(`<b>${esc(ziel.name)}</b>${schritt ? '<p class="mut">Du bist schon unterwegs. Andere Wege findest du bei den Schritten.</p>' : `<div class="wege">${routenWahl()}</div>`}<div class="zeile"><button data-detail>Schritte</button>${ganzeStrecke() ? `<a class="haupt zweit" href="${esc(ganzeStrecke())}" target="_blank" rel="noopener">Google Maps</a>` : ''}</div>`, 'route');
+  blatt(`<b>${esc(ziel.name)}</b>${schritt ? '<p class="mut">Du bist schon unterwegs. Andere Wege findest du bei den Schritten.</p>' : `<div class="wege">${routenWahl()}</div>`}<div class="zeile"><button data-detail>Schritte</button>${ganzeStrecke() ? `<a class="haupt zweit" href="${esc(ganzeStrecke())}" target="_blank" rel="noopener">Google</a>` : ''}<button data-wegweg>Ausblenden</button></div>`, 'route');
   const w = $('kHalt').querySelector('.wege'); if (w) w.scrollLeft = x;
   const p = verlauf(stadt, liste[wahl], wasserwege()).flatMap(s => s.l).map(([lat, lon]) => xy({ lat, lon })); if (!p.length) return male();
   const [x0, x1, y0, y1] = [Math.min(...p.map(q => q[0])), Math.max(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[1]))];
@@ -283,7 +283,9 @@ function zeigeRoute() {
   sicht.x = (x0 + x1) / 2 + 20 * sicht.mpp; sicht.y = (y0 + y1) / 2 + (sicht.h / 2 - (oben + unten) / 2) * sicht.mpp; male();
 }
 $('aufKarte').onclick = async () => { geh('vKarte'); await ladeGrund(); if (ansicht === 'vKarte') zeigeRoute(); };
-$('kRoute').onclick = () => { if (routeAn && karteOffen === 'route' || routeAn && !karteOffen) { routeAn = false; blattZu(); ebenen(); } else zeigeRoute(); };
+function routeWeg() { routeAn = false; if (karteOffen === 'route') blattZu(); ebenen(); if (ansicht === 'vKarte') male(); }
+$('kRoute').onclick = () => zeigeRoute();
+$('kRouteZu').onclick = routeWeg;
 $('startWahl').onclick = () => sucheAuf('start');
 const zeitNeu = () => { const [a, b] = $('zeit').value.split(':').map(Number); if (Number.isFinite(a)) { wann = { min: a * 60 + b, tag: $('tag').value }; schritt = 0; rechne(); } };
 $('zeit').onchange = zeitNeu; $('tag').onchange = zeitNeu;
@@ -330,7 +332,7 @@ async function ladeGrund() {
   male();
 }
 const EBENEN = { kSehen: 'sehen', kMeine: 'meine', kGeld: 'geld' };
-const ebenen = () => { for (const [i, k] of Object.entries(EBENEN)) { const an = lies(k, true); $(i).setAttribute('aria-pressed', an); $(i).classList.toggle('an', an); } $('kGeld').classList.toggle('hide', !kasse.length); $('kFilter').classList.toggle('hide', !geldAn()); $('kRoute').classList.toggle('hide', !liste.length); $('kRoute').classList.toggle('an', routeAn); $('kRoute').setAttribute('aria-pressed', routeAn); };
+const ebenen = () => { for (const [i, k] of Object.entries(EBENEN)) { const an = lies(k, true); $(i).setAttribute('aria-pressed', an); $(i).classList.toggle('an', an); } $('kGeld').classList.toggle('hide', !kasse.length); $('kFilter').classList.toggle('hide', !geldAn()); $('kWeg').classList.toggle('hide', !routeAn); };
 for (const [i, k] of Object.entries(EBENEN)) $(i).onclick = () => { merke(k, !lies(k, true)); if (k === 'geld' && karteOffen?.startsWith('geld')) blattZu(); ebenen(); male(); };
 function male() {
   const P = p => { const [x, y] = xy(p); return [(x - sicht.x) / sicht.mpp + sicht.w / 2, (y - sicht.y) / sicht.mpp + sicht.h / 2]; };
@@ -350,7 +352,14 @@ function male() {
   geldGruppen = geldAn() ? G.gruppen(G.waehle(kasse, geldFilter).filter(hatOrt).map(a => { const [x, y] = P(a); return { a, x, y: y - 25 }; }).filter(q => drin([q.x, q.y]))) : [];
   for (const g of geldGruppen) { const s = G.summe(g.l, kursHier()); g.t = s.ohneKurs === g.l.length ? 'ohne Kurs' : euroKurz(s.euro); g.w = g.t.length * 7.5 + 18; belegt.push([g.x - g.w / 2 - 2, g.y - 16, g.x + g.w / 2 + 2, g.y + 16]); }
   const frei = (...n) => !n.some(b => belegt.some(c => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1])) && belegt.push(...n);
-  const wort = (x, y, t, art = '') => { if (frei([x + 9, y - 9, x + 12 + t.length * 7, y + 9])) text.push(`<text x="${x + 10}" y="${y + 4}" class="${art}">${esc(t)}</text>`); };
+  // Name neben das Zeichen: rechts, sonst links, darunter oder darüber, je nachdem wo Platz ist
+  const wort = (x, y, t, art = '') => {
+    const b = t.length * 7 + 3;
+    for (const [k, dx, dy, an] of [[[x + 9, y - 9, x + 9 + b, y + 9], 10, 4, 'start'], [[x - 9 - b, y - 9, x - 9, y + 9], -10, 4, 'end'], [[x - b / 2, y + 8, x + b / 2, y + 24], 0, 20, 'middle'], [[x - b / 2, y - 24, x + b / 2, y - 8], 0, -12, 'middle']])
+      if (k[0] > 0 && k[2] < sicht.w && frei(k)) { text.push(`<text x="${x + dx}" y="${y + dy}" text-anchor="${an}" class="${art}">${esc(t)}</text>`); return true; }
+    return false;
+  };
+  const kurzName = h => h.name.replace(/ \(.*\)$/, ''), nummer = h => /^[A-Z]\d/.test(h.code) ? h.code : '', mitNummer = h => [kurzName(h), h.art === 'boot' && nummer(h)].filter(Boolean).join(' ');
   const orte = stadt.ziele.filter(hatOrt).filter(z => z.art === 'flughafen' || sehen).map(z => ({ z, p: P(z) })).filter(x => drin(x.p));
   const reihen = Object.entries(stadt.halte).filter(([, h]) => hatOrt(h)).map(([id, h]) => ({ id, h, p: P(h) })).filter(x => drin(x.p));
   for (const { p: [x, y] } of [...reihen, ...orte]) if (sicht.mpp < 14) belegt.push([x - 7, y - 7, x + 7, y + 7]);
@@ -358,6 +367,13 @@ function male() {
   const m = sicht.mpp, r = m > 45 ? 1.8 : m > 25 ? 2.6 : m > 13 ? 3.6 : 5.5, rand = m > 25 ? 1.4 : m > 13 ? 2 : 3;
   for (const { h, p: [x, y] } of reihen.filter(x => x.h.art === 'boot')) o += `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" rx="1" style="fill:var(--anleger);stroke:var(--kbg)" stroke-width="${m > 13 ? 1 : 2}"/>`;
   for (const { id, p: [x, y] } of reihen.filter(x => x.h.art !== 'boot')) { const f = bahnFarben(id), um = f.length > 1; o += `<circle cx="${x}" cy="${y}" r="${um ? r + 1 : r}" style="fill:var(--innen);stroke:${um ? 'var(--halt)' : f[0] || 'var(--halt)'}" stroke-width="${rand}"/>`; }
+  // Eigener Standort und Zielnadel liegen obenauf, dort keine Namen hinsetzen
+  if (pos) { const [x, y] = P(pos); belegt.push([x - 11, y - 11, x + 11, y + 11]); }
+  if (weg.length) { const [lat, lon] = weg.at(-1).l.at(-1), [x, y] = P({ lat, lon }); belegt.push([x - 14, y - 36, x + 14, y]); }
+  // Zuerst die Halte der gewählten Route, dann die Anleger: am Wasser zählt der Name am Steg
+  const amWeg = new Set(weg.length ? liste[wahl].schritte.flatMap(s => s.art === 'fahrt' ? [s.von.id, s.nach.id] : s.art === 'bord' ? [s.nach.id] : []) : []);
+  for (const { id, h, p: [x, y] } of reihen) if (amWeg.has(id)) wort(x, y, mitNummer(h), 'ort');
+  if (m < 40) for (const { id, h, p: [x, y] } of reihen) if (h.art === 'boot' && !amWeg.has(id)) (m < 26 && wort(x, y, mitNummer(h), 'steg')) || nummer(h) && wort(x, y, nummer(h), 'steg');
   for (const { z, p: [x, y] } of orte) {
     if (z.art === 'flughafen') o += `<circle cx="${x}" cy="${y}" r="14" fill="#2563eb" stroke="#fff" stroke-width="2"/><path transform="translate(${x - 9} ${y - 9}) scale(.75)" fill="#fff" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>`;
     else o += `<path transform="translate(${x} ${y}) scale(${m > 45 ? .5 : m > 25 ? .7 : m > 13 ? .85 : 1})" d="M0 -9l2.6 5.7 6.2.7-4.6 4.2 1.3 6.1-5.5-3.1-5.5 3.1 1.3-6.1-4.6-4.2 6.2-.7z" fill="#ff4f00" style="stroke:var(--kbg)" stroke-width="1.5"/>`;
@@ -370,8 +386,8 @@ function male() {
     o += `<path d="M${x} ${y}l-6-8a12 12 0 1 1 12 0z" fill="${a.farbe}" stroke="#fff" stroke-width="1.5"/><circle cx="${x}" cy="${y - 18}" r="9" fill="#fff"/><text class="bild" x="${x}" y="${y - 14}" text-anchor="middle">${a.bild}</text>`;
     belegt.push([x - 13, y - 31, x + 13, y + 2]); if (m < 14) wort(x + 5, y - 17, k.name, 'ort');
   }
-  if (m < 32) for (const { id, h, p: [x, y] } of reihen) if (bahnFarben(id).length > 1) wort(x, y, h.name);
-  if (m < 14) for (const { id, h, p: [x, y] } of reihen) if (bahnFarben(id).length < 2) wort(x, y, h.name);
+  if (m < 32) for (const { id, h, p: [x, y] } of reihen) if (h.art !== 'boot' && !amWeg.has(id) && bahnFarben(id).length > 1) wort(x, y, h.name);
+  if (m < 14) for (const { id, h, p: [x, y] } of reihen) if (h.art !== 'boot' && !amWeg.has(id) && bahnFarben(id).length < 2) wort(x, y, h.name);
   // Kanal- und Straßennamen zuletzt: Halte und Ziele haben Vorrang, jeder Name höchstens alle 260 px
   if (grund) for (const [art, name, , l, befahren] of [...kanal, ...grund.strassen]) {
     if (!name || sicht.mpp > [40, 32, 13, befahren ? 40 : 20][art]) continue;
@@ -455,6 +471,7 @@ $('kHalt').onclick = e => {
   if ('punkt' in d) los({ punkt });
   if (d.i) waehle(+d.i);
   if ('detail' in d) geh('vRoute');
+  if ('wegweg' in d) routeWeg();
   if ('zu' in d) blattZu();
   if ('abbruch' in d) { if (setzen?.startsWith('geld:')) { const id = setzen.slice(5); setzen = null; geldEine(id); } else history.back(); }
   if (d.geld) geldEine(d.geld);
