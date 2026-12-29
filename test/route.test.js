@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg } from '../route.js';
+import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf } from '../route.js';
 
 const st = JSON.parse(fs.readFileSync(new URL('../staedte/bangkok.json', import.meta.url)));
 const n = netz(st), tags = { tag: 'weekday', min: 660 };
@@ -97,4 +97,17 @@ test('Bootslinie auf dem Fluss reicht von Pak Kret bis Asiatique und bleibt im W
   const l = bootsweg(st); assert.ok(l.length > 50);
   assert.ok(Math.abs(l[0][0] - st.halte.b_pakkret.lat) < .003); assert.ok(l.at(-1)[0] <= st.halte.b_asiatique.lat + .003);
   const trocken = { ...nass, halte: {} }; for (const [lat, lon] of l.slice(1, -1)) if (lat > 13.69) assert.ok(aufWasser(trocken, { lat, lon }), `${lat},${lon}`);
+});
+test('Alternativen: verschieden, mit Vorteil, Boot und Bahn dabei', () => {
+  const l = r({ lat: st.halte.b_krungthonbr.lat, lon: st.halte.b_krungthonbr.lon }, 'ziel:chinatown', mittag);
+  assert.ok(l.length >= 2 && l.length <= 5); assert.equal(new Set(l.map(x => x.id)).size, l.length);
+  const hat = v => l.some(x => x.schritte.some(s => s.verkehr === v)); assert.ok(hat('boot') && hat('bahn'));
+  assert.equal(l.find(x => x.vorteil.includes('am schnellsten')).min, Math.min(...l.map(x => x.min)));
+  assert.equal(l.find(x => x.vorteil.includes('am günstigsten')).preis.bis, Math.min(...l.map(x => x.preis.bis)));
+});
+test('Verlauf einer Route: lückenlos, Boot bleibt im Fluss, Bahn folgt den Stationen', () => {
+  const l = r({ lat: st.halte.b_krungthonbr.lat, lon: st.halte.b_krungthonbr.lon }, 'ziel:chinatown', mittag);
+  for (const x of l) { const v = verlauf(st, x); for (let i = 1; i < v.length; i++) assert.deepEqual(v[i].l[0], v[i - 1].l.at(-1)); }
+  const boot = verlauf(st, l.find(x => x.linien[0] === 'yellow')).find(s => s.art === 'fahrt'); assert.ok(boot.l.length > 10);
+  const trocken = { ...nass, halte: {} }; for (const [lat, lon] of boot.l.slice(2, -2)) assert.ok(aufWasser(trocken, { lat, lon }));
 });

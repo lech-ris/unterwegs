@@ -86,3 +86,7 @@ dialog{border:0;border-radius:13px;background:var(--card);color:var(--ink);paddi
 #kHalt .abfahrt{padding:5px 0}
 #kGrund .fluss{stroke:var(--anleger)}
 #neu{position:sticky;top:calc(env(safe-area-inset-top) + 6px);z-index:8;width:100%;margin:0 0 8px;background:var(--ok);color:var(--bg);border:0;font-weight:600}
+#varianten:empty{display:none}#varianten,.wege{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;margin:0 -12px 8px;padding:0 12px 4px;scroll-padding:12px}.wege{margin:8px 0 0;padding:0 0 4px;clear:both;scroll-padding:0}
+#varianten [data-neuab]{flex:1}
+.weg[data-i]{flex:0 0 auto;width:168px;scroll-snap-align:start;display:flex;flex-direction:column;justify-content:flex-start;gap:2px;text-align:left;padding:9px 11px;font-size:14px;font-weight:400;line-height:1.3}.weg[data-i] .kopf{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:8px;white-space:nowrap}.weg[data-i] .womit span{display:block}.weg[data-i] .mut{font-size:12.5px}.weg[aria-pressed=true]{border:2px solid var(--acc);padding:8px 10px}.vorteil{color:var(--ok);font-weight:600;font-size:12.5px}
+#kOben .wegRand{fill:none;stroke:var(--kbg);stroke-width:10;stroke-linejoin:round;stroke-linecap:round}#kOben .weg{fill:none;stroke:var(--anleger);stroke-width:6;stroke-linejoin:round;stroke-linecap:round}#kOben .geh{stroke:var(--ink);stroke-width:4;stroke-dasharray:1 8}

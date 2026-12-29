@@ -2,7 +2,7 @@ import * as M from './marken.js';
 import * as G from './kasse.js';
 import { kassenbuch } from './kassenbuch.js';
 import firebase from './firebase-config.js';
-import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, uhr, netz, ort, routen } from './route.js';
+import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, uhr, netz, ort, routen } from './route.js';
 import { hilfe } from './hilfe.js';
 import * as Z from './notizen.js';
 
@@ -13,7 +13,7 @@ const merke = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); 
 let tT; const toast = t => { $('toast').textContent = t; $('toast').classList.remove('hide'); clearTimeout(tT); tT = setTimeout(() => $('toast').classList.add('hide'), 2600); };
 
 let stadt, H, B, N, staedte = [], pos = null, gpsFehler = '', norden = null;
-let ziel = null, start = null, wann = null, liste = [], wahl = 0, schritt = 0, suchFuer = 'ziel', ansicht = 'vStart';
+let ziel = null, start = null, wann = null, liste = [], wahl = 0, gewaehlt = null, schritt = 0, suchFuer = 'ziel', ansicht = 'vStart';
 const personen = () => lies('personen', 4);
 const sk = k => stadt.id + ':' + k; // je Stadt eigene Merkliste
 
@@ -25,7 +25,7 @@ function geld(p, n = 1) {
   if (!p || p.drin) return '';
   const w = stadt.waehrung.zeichen, z = x => (x * n).toLocaleString('de-DE');
   if (p.offen && !p.bis) return 'Preis vor Ort';
-  if (!p.bis) return p.bord ? 'nur dieses Boot' : 'kostenlos';
+  if (!p.bis) return p.bord ? '+ 0 ' + w : 'kostenlos';
   return (p.bord ? '+ ' : '') + (p.offen ? 'ab ' : p.ca ? 'ca. ' : '') + (p.von === p.bis ? z(p.bis) : z(p.von) + ' bis ' + z(p.bis)) + ' ' + w;
 }
 const euro = b => { const k = lies('kurs:' + stadt.waehrung.code, null); return k && b ? ' · ' + (b / k.rate).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €' : ''; };
@@ -186,7 +186,7 @@ $('treffer').onclick = e => {
 const ortVon = k => { const o = typeof k === 'string' && k.startsWith('marke:') && marken.find(o => 'marke:' + o.id === k); return o ? { name: o.name, lat: o.lat, lon: o.lon } : ort(stadt, k); };
 function los(k) {
   const o = k?.halt ? { ...ort(stadt, k.halt), name: 'Hotel' } : k?.punkt ? { name: 'Punkt auf der Karte', ...k.punkt } : ortVon(k); if (!o) return;
-  ziel = o; schritt = 0; wahl = 0; wann = null; start = null; letzteRechnung = null; $('varianten').classList.add('hide');
+  ziel = o; schritt = 0; wahl = 0; wann = null; start = null; letzteRechnung = null; gewaehlt = null;
   if (o.key && !k.halt) {
     const z = lies(sk('oft'), {}); z[o.key] = (z[o.key] || 0) + 1; merke(sk('oft'), z);
     merke(sk('zuletzt'), [o.key, ...lies(sk('zuletzt'), []).filter(x => x !== o.key)].slice(0, 5));
@@ -196,15 +196,17 @@ function los(k) {
 const abfahrt = () => wann || uhr(stadt);
 function rechne() {
   const von = start || (pos && !weitWeg() ? { name: 'Dein Standort', lat: pos.lat, lon: pos.lon, wasser: pos.wasser, kurs: pos.kurs, punkt: true } : null);
-  letzteRechnung = !start && pos ? { ...pos } : null; wahl = 0;
+  letzteRechnung = !start && pos ? { ...pos } : null; 
   liste = von ? routen(N, von, ziel, abfahrt()) : [];
-  zeichneRoute(); if (!$('varianten').classList.contains('hide')) zeichneVarianten();
+  // Selbst gewählte Route behalten, auch wenn beim Gehen neu gerechnet wird
+  wahl = Math.max(0, liste.findIndex(r => r.linien.join() === gewaehlt));
+  zeichneRoute(); $('varianten').scrollLeft = 0;
 }
 function zeichneRoute() {
   const w = abfahrt(), r = liste[wahl], box = $('route');
   $('zeit').value = hhmm(w.min); $('tag').value = w.tag;
   $('startWahl').textContent = 'Start: ' + (start ? start.name : pos && !weitWeg() ? 'Mein Standort' : 'bitte wählen');
-  $('andere').disabled = liste.length < 2; $('andere').textContent = liste.length > 1 ? `Andere Route (${liste.length - 1})` : 'Keine andere Route';
+  $('aufKarte').disabled = !r; zeichneVarianten();
   $('teilen').disabled = !r;
   $('maps').parentElement.classList.toggle('hide', !r);
   if (!r) {
@@ -241,11 +243,36 @@ $('route').onclick = e => {
   if (schritt >= liste[wahl].schritte.length) { toast('Angekommen'); schritt = 0; return zeige('vStart'); }
   zeichneRoute();
 };
+/* Alle Wege nebeneinander, der gewählte ist umrandet */
+const routenWahl = () => liste.map((r, i) => {
+  const womit = r.linien.map(l => `<span><i class="punkt" style="background:${stadt.linien[l].farbe}"></i>${esc(stadt.linien[l].name)}</span>`).join('') || `<span>${r.schritte[0].art === 'bord' ? 'Boot bis ' + esc(r.schritte[0].nach.name) : 'Nur zu Fuß'}</span>`;
+  return `<button class="weg" data-i="${i}" aria-pressed="${i === wahl}"><span class="kopf"><b>${minuten(r.min)}</b><b>${geld(r.preis)}</b></span><span class="womit">${womit}</span><span class="mut">${r.umstiege ? r.umstiege + 'x umsteigen' : 'ohne Umstieg'}, ${Math.round(r.fuss)} Min. zu Fuß</span>${r.vorteil.length ? `<span class="vorteil">${esc(r.vorteil.slice(0, 2).join(', '))}</span>` : ''}</button>`;
+}).join('');
 function zeichneVarianten() {
-  $('varianten').innerHTML = liste.map((r, i) => `<button class="liste" data-i="${i}" ${i === wahl ? 'style="border-color:var(--acc)"' : ''}><span><b>${r.linien.map(l => `<i class="punkt" style="background:${stadt.linien[l].farbe}"></i>${esc(stadt.linien[l].name)}`).join('<br>') || (r.schritte[0].art === 'bord' ? 'Boot bis ' + esc(r.schritte[0].nach.name) : 'Zu Fuß')}</b></span><span class="r"><b>${geld(r.preis)}</b><span class="mut">${minuten(r.min)}</span></span></button>`).join('');
+  // Unterwegs passen die alten Alternativen nicht mehr, dann ab dem aktuellen Ort neu suchen
+  const h = schritt && !start && pos ? '<button data-neuab>Andere Wege ab hier suchen</button>' : liste.length > 1 ? routenWahl() : '', v = $('varianten');
+  if (v.dataset.h !== h) { const x = v.scrollLeft; v.innerHTML = h; v.dataset.h = h; v.scrollLeft = x; }
 }
-$('andere').onclick = () => { $('varianten').classList.toggle('hide'); zeichneVarianten(); };
-$('varianten').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { wahl = +b.dataset.i; schritt = 0; zeichneRoute(); $('varianten').classList.add('hide'); scrollTo({ top: 0, behavior: 'smooth' }); } };
+function waehle(i) {
+  if (i !== wahl) schritt = 0;
+  wahl = i; gewaehlt = liste[i].linien.join(); zeichneRoute();
+  if (ansicht === 'vKarte') zeigeRoute();
+}
+$('varianten').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('neuab' in b.dataset) { schritt = 0; gewaehlt = null; wann = null; rechne(); } else waehle(+b.dataset.i); };
+/* Route auf der Karte: ganz ins Bild holen, darunter dieselbe Auswahl */
+const wasserwege = () => Object.fromEntries(Object.entries(grund?.boote || {}).map(([k, d]) => { const l = []; for (let i = 0, a = 0, b = 0; i < d.length; i += 2) l.push([(a += d[i]) / 1e5, (b += d[i + 1]) / 1e5]); return [k, l]; }));
+function zeigeRoute() {
+  const x = $('kHalt').querySelector('.wege')?.scrollLeft || 0; routeAn = true; punkt = null; ebenen();
+  blatt(`<b>${esc(ziel.name)}</b>${schritt ? '<p class="mut">Du bist schon unterwegs. Andere Wege findest du bei den Schritten.</p>' : `<div class="wege">${routenWahl()}</div>`}<div class="zeile"><button data-detail>Schritte anzeigen</button></div>`, 'route');
+  const w = $('kHalt').querySelector('.wege'); if (w) w.scrollLeft = x;
+  const p = verlauf(stadt, liste[wahl], wasserwege()).flatMap(s => s.l).map(([lat, lon]) => xy({ lat, lon })); if (!p.length) return male();
+  const [x0, x1, y0, y1] = [Math.min(...p.map(q => q[0])), Math.max(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[1]))];
+  const box = $('kBox').getBoundingClientRect(), oben = 70, unten = Math.max(160, $('kHalt').getBoundingClientRect().top - box.top - 20); // freier Streifen zwischen Knöpfen und Blatt
+  sicht.mpp = Math.min(120, Math.max(1.5, (x1 - x0) / (sicht.w - 130), (y1 - y0) / (unten - oben)));
+  sicht.x = (x0 + x1) / 2 + 20 * sicht.mpp; sicht.y = (y0 + y1) / 2 + (sicht.h / 2 - (oben + unten) / 2) * sicht.mpp; male();
+}
+$('aufKarte').onclick = async () => { geh('vKarte'); await ladeGrund(); if (ansicht === 'vKarte') zeigeRoute(); };
+$('kRoute').onclick = () => { if (routeAn && karteOffen === 'route' || routeAn && !karteOffen) { routeAn = false; blattZu(); ebenen(); } else zeigeRoute(); };
 $('startWahl').onclick = () => sucheAuf('start');
 const zeitNeu = () => { const [a, b] = $('zeit').value.split(':').map(Number); if (Number.isFinite(a)) { wann = { min: a * 60 + b, tag: $('tag').value }; schritt = 0; rechne(); } };
 $('zeit').onchange = zeitNeu; $('tag').onchange = zeitNeu;
@@ -273,7 +300,7 @@ function zeichneKarte() {
 /* Straßen und Wasser liegen fest in Metern und werden nur verschoben, das hält die Karte flüssig */
 let grund = null, kanal = [];
 const farbSpeicher = new Map(), bahnFarben = id => farbSpeicher.get(id) || farbSpeicher.set(id, farben({ id })).get(id);
-let grundLauf, version = null;
+let grundLauf, version = null, routeAn = false;
 /* Die Wasserflächen braucht auch der Standort, deshalb lädt die Datei nach dem Start im Hintergrund */
 const grundDaten = () => grundLauf ??= fetch(stadt.karte).then(r => r.json()).then(g => {
   stadt.wasser = g.wasser.map(d => { const l = []; for (let i = 0, a = 0, b = 0; i < d.length; i += 2) l.push([(a += d[i]) / 1e5, (b += d[i + 1]) / 1e5]); return l; });
@@ -292,7 +319,7 @@ async function ladeGrund() {
   male();
 }
 const EBENEN = { kSehen: 'sehen', kMeine: 'meine', kGeld: 'geld' };
-const ebenen = () => { for (const [i, k] of Object.entries(EBENEN)) { const an = lies(k, true); $(i).setAttribute('aria-pressed', an); $(i).classList.toggle('an', an); } $('kGeld').classList.toggle('hide', !kasse.length); $('kFilter').classList.toggle('hide', !geldAn()); };
+const ebenen = () => { for (const [i, k] of Object.entries(EBENEN)) { const an = lies(k, true); $(i).setAttribute('aria-pressed', an); $(i).classList.toggle('an', an); } $('kGeld').classList.toggle('hide', !kasse.length); $('kFilter').classList.toggle('hide', !geldAn()); $('kRoute').classList.toggle('hide', !liste.length); $('kRoute').classList.toggle('an', routeAn); $('kRoute').setAttribute('aria-pressed', routeAn); };
 for (const [i, k] of Object.entries(EBENEN)) $(i).onclick = () => { merke(k, !lies(k, true)); if (k === 'geld' && karteOffen?.startsWith('geld')) blattZu(); ebenen(); male(); };
 function male() {
   const P = p => { const [x, y] = xy(p); return [(x - sicht.x) / sicht.mpp + sicht.w / 2, (y - sicht.y) / sicht.mpp + sicht.h / 2]; };
@@ -302,6 +329,12 @@ function male() {
   const sehen = lies('sehen', true);
   let o = '';
   for (const l of Object.values(stadt.linien)) if (l.art === 'bahn') o += `<polyline points="${F(l.halte.map(h => stadt.halte[h[0]]).filter(hatOrt).map(P))}" fill="none" stroke="${l.farbe}" stroke-width="4" stroke-linejoin="round"/>`;
+  // Gewählte Route kräftig über einem blassen Netz
+  const weg = routeAn && liste[wahl] ? verlauf(stadt, liste[wahl], wasserwege()) : [];
+  if (weg.length) {
+    o = `<g opacity=".3">${o}</g>`;
+    for (const s of weg) { const p = F(s.l.map(([lat, lon]) => P({ lat, lon }))); o += `<polyline points="${p}" class="wegRand"/><polyline points="${p}" class="weg${s.art === 'fuss' ? ' geh' : ''}" ${s.farbe ? `style="stroke:${s.farbe}"` : ''}/>`; }
+  }
   const text = [], belegt = [];
   geldGruppen = geldAn() ? G.gruppen(G.waehle(kasse, geldFilter).filter(hatOrt).map(a => { const [x, y] = P(a); return { a, x, y: y - 25 }; }).filter(q => drin([q.x, q.y]))) : [];
   for (const g of geldGruppen) { const s = G.summe(g.l, kursHier()); g.t = s.ohneKurs === g.l.length ? 'ohne Kurs' : euroKurz(s.euro); g.w = g.t.length * 7.5 + 18; belegt.push([g.x - g.w / 2 - 2, g.y - 16, g.x + g.w / 2 + 2, g.y + 16]); }
@@ -342,6 +375,7 @@ function male() {
     }
   }
   o += text.join('');
+  if (weg.length) { const [x, y] = P({ lat: weg.at(-1).l.at(-1)[0], lon: weg.at(-1).l.at(-1)[1] }); o += `<path d="M${x} ${y}l-7-10a14 14 0 1 1 14 0z" style="fill:var(--acc)" stroke="#fff" stroke-width="2"/><circle cx="${x}" cy="${y - 21}" r="5" fill="#fff"/>`; }
   if (punkt) { const [x, y] = P(punkt); o += `<path d="M${x} ${y}l-7-10a14 14 0 1 1 14 0z" style="fill:var(--acc)" stroke="#fff" stroke-width="2"/><circle cx="${x}" cy="${y - 21}" r="5" fill="#fff"/>`; }
   if (pos) { const [x, y] = P(pos); o += `<circle cx="${x}" cy="${y}" r="${Math.min(400, Math.max(12, pos.acc / sicht.mpp))}" fill="#3b82f633"/><circle cx="${x}" cy="${y}" r="8" fill="#3b82f6" stroke="#fff" stroke-width="3"/>`; }
   // zuletzt und über der Stelle, damit der eigene Standort den Betrag nicht verdeckt
@@ -408,6 +442,8 @@ $('kHalt').onclick = e => {
   if (d.offen) oeffne(d.offen);
   if ('neu' in d) neueMarke(punkt);
   if ('punkt' in d) los({ punkt });
+  if (d.i) waehle(+d.i);
+  if ('detail' in d) geh('vRoute');
   if ('zu' in d) blattZu();
   if ('abbruch' in d) { if (setzen?.startsWith('geld:')) { const id = setzen.slice(5); setzen = null; geldEine(id); } else history.back(); }
   if (d.geld) geldEine(d.geld);

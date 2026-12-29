@@ -22,22 +22,46 @@ export function ueberFluss(fluss, a, b) {
   }
   return false;
 }
+/** Stelle auf einer Linie aus [lat, lon]-Punkten, die einem Ort am nächsten liegt. */
+function lot(l, o, c) {
+  let b = null;
+  for (let i = 1; i < l.length; i++) {
+    const [a, z] = [l[i - 1], l[i]], dx = (z[1] - a[1]) * c, dy = z[0] - a[0], t = Math.max(0, Math.min(1, ((o.lon - a[1]) * c * dx + (o.lat - a[0]) * dy) / (dx * dx + dy * dy || 1)));
+    const p = [a[0] + dy * t, a[1] + (z[1] - a[1]) * t], m = meter(o, { lat: p[0], lon: p[1] });
+    if (!b || m < b.m) b = { m, i, t, p };
+  }
+  return b;
+}
+const stueck = (l, a, b) => a.i + a.t <= b.i + b.t ? [a.p, ...l.slice(a.i, b.i), b.p] : [b.p, ...l.slice(b.i, a.i), a.p].reverse();
+/** Verlauf einer Route für die Karte: je Schritt [lat, lon]-Punkte. Boote folgen dem Wasser, Fußwege sind Luftlinie. */
+export function verlauf(stadt, r, wasserwege = {}) {
+  const c = Math.cos(rad(stadt.mitte[0])), pt = o => [o.lat, o.lon]; let vor = hatOrt(r.von) ? r.von : null;
+  return r.schritte.map(s => {
+    const a = s.art === 'fahrt' ? s.von : vor, b = s.nach; vor = hatOrt(b) ? b : vor;
+    if (!hatOrt(a) || !hatOrt(b)) return null;
+    let l = [pt(a), pt(b)];
+    if (s.verkehr === 'bahn') {
+      const h = stadt.linien[s.linie].halte, [x, y] = [s.pos[0], s.pos.at(-1)];
+      l = h.filter(([, p]) => p >= Math.min(x, y) && p <= Math.max(x, y)).sort((p, q) => (p[1] - q[1]) * (x <= y ? 1 : -1)).map(([id]) => stadt.halte[id]).filter(hatOrt).map(pt);
+    } else if (s.verkehr === 'boot' || s.art === 'bord') {
+      const w = wasserwege[s.linie] || stadt.fluss || [], u = lot(w, a, c), v = lot(w, b, c);
+      if (u?.m < 400 && v?.m < 400) l = [pt(a), ...stueck(w, u, v), pt(b)];
+    }
+    return { art: s.art, farbe: s.farbe, l };
+  }).filter(Boolean);
+}
+
 /** Der befahrene Teil des Flusses, vom ersten bis zum letzten Anleger, als [lat, lon]-Punkte für die Karte. */
 export function bootsweg(stadt) {
   const l = stadt.fluss || [], c = Math.cos(rad(stadt.mitte[0])), da = new Set(stadt.fahrten.flatMap(f => f.halte)), orte = [];
   for (const [id, h] of Object.entries(stadt.halte)) if (h.art === 'boot' && hatOrt(h) && da.has(id)) {
-    let b = null;
-    for (let i = 1; i < l.length; i++) {
-      const [a, z] = [l[i - 1], l[i]], dx = (z[1] - a[1]) * c, dy = z[0] - a[0], t = Math.max(0, Math.min(1, ((h.lon - a[1]) * c * dx + (h.lat - a[0]) * dy) / (dx * dx + dy * dy || 1)));
-      const p = [a[0] + dy * t, a[1] + (z[1] - a[1]) * t], m = meter(h, { lat: p[0], lon: p[1] });
-      if (!b || m < b.m) b = { m, i, t, p };
-    }
+    const b = lot(l, h, c);
     if (b?.m < 400) orte.push(b);
   }
   if (orte.length < 2) return [];
   orte.sort((a, b) => a.i + a.t - b.i - b.t);
   const v = orte[0], n = orte.at(-1);
-  return [v.p, ...l.slice(v.i, n.i), n.p];
+  return stueck(l, v, n);
 }
 export const hatOrt = h => Number.isFinite(h?.lat);
 
@@ -161,11 +185,11 @@ function zugang(stadt, o) {
   return (l.length >= 2 ? l : alle.slice(0, 3)).map(x => [x.id, gehMin(x.m)]);
 }
 
-function suche(n, von, nach, wann, ohne) {
+function suche(n, von, nach, wann, ohne, g) {
   const st = n.stadt, zielMin = new Map(zugang(st, nach).map(([h, m]) => ['h:' + h, m]));
   const offen = [], best = new Map(); let ende = null;
   const push = x => { if ((best.get(x.k) ?? Infinity) <= x.kosten) return; best.set(x.k, x.kosten); offen.push(x); };
-  const gehKosten = m => m * 1.5;
+  const gehKosten = m => m * g.geh;
   const fertig = (x, m, direkt) => { const kosten = x.kosten + gehKosten(m); if (!ende || kosten < ende.kosten) ende = { ...x, kosten, zeit: x.zeit + m, letzter: m, direkt }; };
   const start = { zeit: 0, kosten: 0, weg: [], fahrten: 0 };
   const bord = von.wasser ? anBord(n, von, wann) : [];
@@ -189,7 +213,7 @@ function suche(n, von, nach, wann, ohne) {
       if (e.art === 'ein') {
         info = einstieg(st, e, wann.min + x.zeit, wann); if (!info) continue;
         const um = x.weg.at(-1)?.art === 'aus' ? 3 : 0; // Bahnsteig oder Steg wechseln
-        min = info.warten + um; kosten = min + (x.fahrten ? 6 : 0) + (info.unsicher ? 8 : 0);
+        min = info.warten + um; kosten = min + (x.fahrten ? g.um : 0) + g.geld * grundpreis(st.tarife[st.linien[e.s.linie].tarif]) + (info.unsicher ? 8 : 0);
       }
       push({ ...x, k: e.zu, zeit: x.zeit + min, kosten: x.kosten + kosten, fahrten: x.fahrten + (e.art === 'ein' ? 1 : 0), weg: [...x.weg, { ...e, von: x.k, min, info }] });
     }
@@ -215,8 +239,10 @@ function aufbereiten(st, x, von, nach, wann) {
   if (x.letzter || !S.length) fuss(ziel, x.letzter || 1);
   // Übersprungene Nummern zählen im Tarif, aber nicht als Halt
   for (const s of S) if (s.art === 'fahrt') s.stationen = s.verkehr === 'bahn' ? Math.abs(s.pos.at(-1) - s.pos[0]) : null;
-  const fahrten = S.filter(s => s.art === 'fahrt');
-  return { schritte: S, min: x.zeit, fuss: S.filter(s => s.art === 'fuss').reduce((a, s) => a + s.min, 0), umstiege: Math.max(0, fahrten.length - 1), kosten: x.kosten, preis: { ...preis(st, S), bord: !!x.bord }, von, nach, egal: !!wann.egal, linien: fahrten.map(s => s.linie), unsicher: fahrten.some(s => s.unsicher) };
+  const fahrten = S.filter(s => s.art === 'fahrt'), geh = S.filter(s => s.art === 'fuss').reduce((a, s) => a + s.min, 0);
+  // Vergleichswert unabhängig davon, womit gesucht wurde
+  const kosten = x.zeit + geh * (NORMAL.geh - 1) + Math.max(0, fahrten.length - 1) * NORMAL.um + fahrten.filter(s => s.unsicher).length * 8;
+  return { schritte: S, min: x.zeit, fuss: geh, umstiege: Math.max(0, fahrten.length - 1), kosten, preis: { ...preis(st, S), bord: !!x.bord }, von, nach, egal: !!wann.egal, linien: fahrten.map(s => s.linie), unsicher: fahrten.some(s => s.unsicher) };
 }
 function richtung(st, l, e) {
   if (l.richtung) return l.richtung[e.r === 1 ? 0 : 1];
@@ -262,21 +288,42 @@ export function preis(st, schritte) {
   return sum;
 }
 
-/** Bis zu vier verschiedene Routen, beste zuerst. Fährt gerade nichts, wird ohne Uhrzeit gesucht. */
+const NORMAL = { geh: 1.5, um: 6, geld: 0 };
+const grundpreis = t => t.preis ?? t.von ?? t.kern?.[0] ?? t.tabelle?.[0] ?? t.vor ?? 0;
+/** Bis zu fünf wirklich verschiedene Routen, die empfohlene zuerst, jede mit ihrem Vorteil. Fährt gerade nichts, wird ohne Uhrzeit gesucht. */
 export function routen(n, von, nach, wann) {
-  const alle = [], da = new Set();
-  const nimm = r => { if (!r) return; const k = r.schritte.map(s => s.art === 'fahrt' ? s.linie + s.r + s.von.id + s.nach.id : s.art === 'bord' ? 'b' + s.nach.id : 'f').join(); if (!da.has(k)) { da.add(k); alle.push(r); } };
-  nimm(suche(n, von, nach, wann, new Set()));
+  const st = n.stadt, alle = [], da = new Set(), boot = r => r.schritte.some(s => s.verkehr === 'boot' || s.art === 'bord');
+  const nimm = r => { if (!r) return; r.id = r.schritte.map(s => s.art === 'fahrt' ? s.linie + s.r + s.von.id + s.nach.id : s.art === 'bord' ? 'b' + s.nach.id : 'f').join(); if (!da.has(r.id)) { da.add(r.id); alle.push(r); } };
+  const mit = (ohne, g) => nimm(suche(n, von, nach, wann, new Set(ohne), { ...NORMAL, ...g })), art = a => Object.keys(st.linien).filter(l => st.linien[l].art === a);
+  mit([]);
   if (!alle.length) return wann.egal ? [] : routen(n, von, nach, { ...wann, tag: 'weekday', egal: true });
-  for (const l of new Set(alle[0].linien)) nimm(suche(n, von, nach, wann, new Set([l])));
-  if (alle[0].linien.length > 1) nimm(suche(n, von, nach, wann, new Set(alle[0].linien)));
-  if (alle[1]) nimm(suche(n, von, nach, wann, new Set([alle[0].linien[0], alle[1].linien[0]].filter(Boolean))));
-  // Wer am Wasser startet, soll das Boot sehen, auch wenn die Bahn schneller ist
-  const st = n.stadt, boot = r => r.schritte.some(s => s.verkehr === 'boot' || s.art === 'bord');
-  if (!alle.some(boot)) nimm(suche(n, von, nach, wann, new Set(Object.keys(st.linien).filter(l => st.linien[l].art === 'bahn'))));
-  const l = alle.sort((a, b) => a.kosten - b.kosten).filter(r => r.min <= alle[0].min * 2.2 + 15), i = l.findIndex(boot);
-  if (i > 3) l.splice(3, 0, l.splice(i, 1)[0]);
+  const erste = [...new Set(alle[0].linien)];
+  for (const l of erste) mit([l]);
+  if (erste.length > 1) mit(erste);
+  if (alle[1]) mit([alle[0].linien[0], alle[1].linien[0]].filter(Boolean));
+  mit([], { um: 40 }); mit([], { geh: 5 }); mit([], { geld: 1.5 }); // weniger umsteigen, weniger laufen, billiger
+  mit(art('boot')); mit(art('bahn')); mit(art('bahn'), { um: 40 });
+  alle.sort((a, b) => a.kosten - b.kosten);
+  let l = alle.filter(r => r.min <= alle[0].min * 2.2 + 15);
+  // Weg fällt, was in nichts besser ist als eine andere Route der gleichen Art
+  const besser = (a, b) => boot(a) === boot(b) && a.min <= b.min + 1 && a.preis.bis <= b.preis.bis && a.preis.offen <= b.preis.offen && a.umstiege <= b.umstiege && a.fuss <= b.fuss + 2 && a.kosten < b.kosten;
+  l = l.filter(b => !l.some(a => besser(a, b)));
+  const i = l.findIndex(boot);
   // Steht man am Anleger und das Boot ist nicht viel langsamer, kommt es zuerst
-  if (i > 0 && hatOrt(von) && l[i].kosten <= l[0].kosten + 20 && nahe(st, von, 8, 150).some(x => x.h.art === 'boot' && !x.drueben)) l.unshift(l.splice(l.findIndex(boot), 1)[0]);
-  return l.slice(0, 4);
+  if (i > 0 && hatOrt(von) && l[i].kosten <= l[0].kosten + 20 && nahe(st, von, 8, 150).some(x => x.h.art === 'boot' && !x.drueben)) l.unshift(l.splice(i, 1)[0]);
+  // Erst die Besten je Vorteil sichern, dann auffüllen
+  const wahl = new Set([l[0]]), min = (f, von = l) => von.reduce((a, b) => f(b) < f(a) ? b : a, von[0]), fest = l.filter(r => !r.preis.offen);
+  const top = { schnell: min(r => r.min), billig: fest.length ? min(r => r.preis.bis, fest) : null, um: min(r => r.umstiege), geh: min(r => r.fuss), boot: l.find(boot), bahn: l.find(r => !boot(r)) };
+  for (const r of Object.values(top)) if (r) wahl.add(r);
+  for (const r of l) if (wahl.size < 4) wahl.add(r);
+  l = l.filter(r => wahl.has(r)).slice(0, 5);
+  for (const r of l) r.vorteil = [];
+  if (l.length > 1) {
+    const allein = (f, ab, name) => { const w = l.map(f), m = Math.min(...w), k = w.indexOf(m); if (w.filter(x => x < m + ab).length === 1) l[k].vorteil.push(name); };
+    allein(r => r.min, 3, 'am schnellsten');
+    if (!l.some(r => r.preis.offen)) allein(r => r.preis.bis, 1, 'am günstigsten');
+    allein(r => r.umstiege, 1, 'am wenigsten umsteigen');
+    allein(r => r.fuss, 4, 'am wenigsten zu Fuß');
+  }
+  return l;
 }
