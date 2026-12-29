@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ausgaben, summe, waehle, gruppen } from '../kasse.js';
+import { ausgaben, geldwechsel, summe, waehle, gruppen } from '../kasse.js';
 
 const r = (id, o = {}) => ({ id, d: '2026-01-02', t: '12:00', amt: 100, cur: 'THB', rate: 40, cat: 'Essen', note: '', pos: { lat: 13.7, lon: 100.5, acc: 9 }, ...o });
 const aus = (l, o) => ausgaben(JSON.stringify(l), o);
@@ -27,4 +27,10 @@ test('Filter nach Tag und Art', () => {
 test('Nahe Ausgaben werden eine Gruppe, keine geht verloren', () => {
   const g = gruppen([{ a: 1, x: 0, y: 0 }, { a: 2, x: 10, y: 5 }, { a: 3, x: 200, y: 0 }]);
   assert.deepEqual(g.map(k => k.l), [[1, 2], [3]]);
+});
+
+test('Geldwechsel der Reisekasse: nur gültige, in Hundertsteln', () => {
+  const l = [{ id: 'a', x: 1, d: '2026-01-01', t: '10:00', cur: 'THB', amt: 3750, eurIn: 100 }, { id: 'b', x: 1, gone: true, d: '2026-01-01', amt: 1, eurIn: 1 }, { id: 'c', d: '2026-01-01', amt: 1, cur: 'THB' }, { id: 'd', x: 1, d: '2026-01-01', amt: 1, eurIn: 0 }];
+  assert.deepEqual(geldwechsel(JSON.stringify(l)), [{ id: 'a', tag: '2026-01-01', zeit: '10:00', betrag: 375000, eur: 10000, waehrung: 'THB', kurs: 37.5 }]);
+  assert.deepEqual(geldwechsel('kaputt'), []); assert.deepEqual(geldwechsel(null), []);
 });

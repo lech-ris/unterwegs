@@ -12,6 +12,12 @@ export function ausgaben(text, orte = {}) {
       lat: p?.lat ?? null, lon: p?.lon ?? null, korrigiert: !!neu, genau: !neu && p && zahl(r.pos.acc) ? r.pos.acc : null };
   }).sort((a, b) => (b.tag + b.zeit).localeCompare(a.tag + a.zeit));
 }
+/* Geldwechsel aus der Reisekasse, Beträge in Hundertsteln */
+export function geldwechsel(text) {
+  let l; try { l = JSON.parse(text); } catch { return []; }
+  return (Array.isArray(l) ? l : []).filter(r => r && r.x && !r.gone && typeof r.id === 'string' && r.amt > 0 && r.eurIn > 0 && zahl(r.amt) && zahl(r.eurIn) && /^\d{4}-\d\d-\d\d$/.test(r.d))
+    .map(r => ({ id: r.id, tag: r.d, zeit: String(r.t || ''), betrag: Math.round(r.amt * 100), eur: Math.round(r.eurIn * 100), waehrung: String(r.cur || 'THB'), kurs: r.amt / r.eurIn }));
+}
 export const inEuro = (a, kurs) => a.euro != null ? a.euro : a.waehrung === 'EUR' ? a.betrag : a.kurs || kurs ? a.betrag / (a.kurs || kurs) : null;
 /* Ohne Kurs lässt sich nicht umrechnen: diese Ausgaben fehlen in der Summe und werden gezählt */
 export function summe(l, kurs) {

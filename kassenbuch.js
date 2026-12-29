@@ -7,7 +7,7 @@ const TITEL = { vKasse: 'Kasse', vBuchung: 'Ausgabe', vAbrechnung: 'Abrechnung',
 const p2 = n => String(n).padStart(2, '0'), tagVon = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, zeitVon = d => p2(d.getHours()) + ':' + p2(d.getMinutes());
 const eur = c => (c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 
-export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config, stadt, pos, kurs, setzeKurs, reisekasse, neuGezeichnet }) {
+export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config, stadt, pos, kurs, setzeKurs, reisekasse, reiseWechsel, neuGezeichnet }) {
   const W = wolke(config, { lies, merke });
   /* Speicher: je Gruppe ein Schlüssel. Vor jeder Änderung frisch lesen, falls die App zweimal offen ist. */
   const ids = () => lies('gruppen', []), lade = id => lies('gruppe:' + id, null), aktiv = () => { const l = ids(), a = lies('gruppe', ''); return lade(l.includes(a) ? a : l[0]); };
@@ -274,13 +274,18 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   let X = null;
   const wechsel = g => liste(g).filter(e => e.typ === 'wechsel' && !e.weg).sort((a, b) => (b.tag + b.zeit + b.id).localeCompare(a.tag + a.zeit + a.id));
   function zeichneWechsel() {
-    const g = aktiv(); if (!g) return anfang(); const c = X ? X.waehrung : stadt().waehrung.code, w = c === 'EUR' ? null : zeichen(c), L = wechsel(g).filter(e => e.id !== X?.id), k = kurs(c);
+    const g = aktiv(); if (!g) return anfang(); const c = X ? X.waehrung : stadt().waehrung.code, w = c === 'EUR' ? null : zeichen(c), hier = wechsel(g).filter(e => e.waehrung === c), k = kurs(c);
+    // Aus der Reisekasse mitgezählt, außer derselbe Wechsel ist hier noch einmal eingetragen
+    const alt = reiseWechsel().filter(a => a.waehrung === c && !hier.some(e => e.tag === a.tag && e.betrag === a.betrag && e.eur === a.eur)), L = [...hier, ...alt.map(a => ({ ...a, alt: true }))].sort((a, b) => (b.tag + b.zeit).localeCompare(a.tag + a.zeit));
+    const sE = L.reduce((s, e) => s + e.eur, 0), sB = L.reduce((s, e) => s + e.betrag, 0);
     if (!w) return '<p class="mut">Hier wird mit Euro bezahlt, ein Wechsel ist nicht nötig.</p>';
     return `<form id="xForm" autocomplete="off"><div class="bWer"><label for="xE" style="flex:1;margin:0">Bezahlt in €<input id="xE" inputmode="decimal" enterkeyhint="next" placeholder="0" value="${X ? alsText(X.eur) : ''}"></label><label for="xT" style="flex:1;margin:0">Bekommen in ${esc(w)}<input id="xT" inputmode="decimal" enterkeyhint="done" placeholder="0" value="${X ? alsText(X.betrag) : ''}"></label></div>
     <div id="xInfo" role="status" style="min-height:24px;margin:8px 0"></div>
     <div class="zeile"><button class="haupt">${X ? 'Ändern' : 'Sichern'}</button><input type="date" id="xTag" aria-label="Datum" value="${esc(X?.tag || tagVon(new Date()))}"></div>${X ? '<div class="zeile"><button type="button" data-k="xWeg">Löschen</button></div>' : ''}</form>
-    <p class="mut">Gilt für Wechselstube und Geldautomat. Rechne Gebühren bei „Bezahlt“ mit ein, dann stimmt der Kurs.</p><p class="mut">Beispiel: 100 € bezahlt, 3.750 ฿ bekommen, das ist Kurs 37,5. Ein Essen für 375 ฿ zählt dann als 10 €.</p><p class="mut">Der neueste Wechsel bestimmt den Kurs für neue Ausgaben. Schon Eingetragenes behält seinen Kurs. Ein Wechsel ist keine Ausgabe und bleibt nur auf diesem Handy.</p>
-    ${k ? `<p>Kurs jetzt: <b>${kursText(+k)} ${esc(w)}</b> für 1 €</p>` : ''}${L.length ? '<h2>Bisher gewechselt</h2>' + L.map(e => zeile(g, e).replace('Kurs ', `${tagName(e.tag)}, Kurs `)).join('') : ''}`;
+    ${k ? `<p>Kurs jetzt: <b>${kursText(+k)} ${esc(w)}</b> für 1 €</p>` : ''}${L.length ? `<h2>Bisher gewechselt</h2><section class="karte" id="xSumme"><div class="mut">Ganze Reise, ${L.length} Mal gewechselt</div><div class="neben"><span>Bezahlt</span><b>${eur(sE)}</b></div><div class="neben"><span>Bekommen</span><b>${original({ betrag: sB, waehrung: c })}</b></div><div class="neben"><span>Kurs im Schnitt</span><b>${kursText(Math.round(sB / sE * 100) / 100)}</b></div></section>`
+      + L.map(e => e.alt ? `<div class="liste karte" style="margin-bottom:6px"><span><b>${tagName(e.tag)}</b><span class="mut">Kurs ${kursText(Math.round(e.kurs * 100) / 100)}, aus der Reisekasse</span></span><span class="r">${original(e)}<br><span class="mut">für ${eur(e.eur)}</span></span></div>`
+        : `<button class="liste" data-e="${esc(e.id)}" ${e.id === X?.id ? 'aria-current="true"' : ''}><span><b>${tagName(e.tag)}</b><span class="mut">Kurs ${kursText(Math.round(e.kurs * 100) / 100)}</span></span><span class="r">${original(e)}<br><span class="mut">für ${eur(e.eur)}</span></span></button>`).join('') : ''}
+    <details><summary>So wird gerechnet</summary><p class="mut">Gilt für Wechselstube und Geldautomat. Rechne Gebühren bei „Bezahlt“ mit ein, dann stimmt der Kurs.</p><p class="mut">Beispiel: 100 € bezahlt, 3.750 ฿ bekommen, das ist Kurs 37,5. Ein Essen für 375 ฿ zählt dann als 10 €.</p><p class="mut">Der neueste Wechsel bestimmt den Kurs für neue Ausgaben. Schon Eingetragenes behält seinen Kurs. Ein Wechsel ist keine Ausgabe und bleibt nur auf diesem Handy.</p></details>`;
   }
   const xKurs = () => { const e = R.betragAus($('xE').value), t = R.betragAus($('xT').value); return e > 0 && t > 0 ? { e, t, k: Math.round(t / e * 1e4) / 1e4 } : null; };
   function xInfo() { const x = xKurs(), alt = x && kurs(X ? X.waehrung : stadt().waehrung.code), weit = alt && (x.k > alt * 1.25 || x.k < alt / 1.25); $('xInfo').className = weit ? 'warn' : ''; $('xInfo').textContent = !x ? '' : `Kurs ${kursText(x.k)} für 1 €${weit ? '. Weicht stark vom bisherigen Kurs ab. Beträge richtig herum?' : ''}`; }

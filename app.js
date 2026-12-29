@@ -740,7 +740,7 @@ async function lade() {
   // Fahrpläne und Einstellungen sind Kacheln in der Hilfe. Ohne Landesdaten gibt es keine Hilfe, dann stehen sie unten.
   $('hilfeKnopf').classList.toggle('hide', !H); $('planKnopf').classList.toggle('hide', !!H); $('mehrKnopf').classList.toggle('hide', !!H);
   if (firebase) {
-    B = kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config: firebase, stadt: () => stadt, pos: () => pos, reisekasse: () => G.ausgaben(lieseReisekasse()), neuGezeichnet: kasseNeu,
+    B = kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config: firebase, stadt: () => stadt, pos: () => pos, reisekasse: () => G.ausgaben(lieseReisekasse()), reiseWechsel: () => G.geldwechsel(lieseReisekasse()), neuGezeichnet: kasseNeu,
       // Selbst eingetragener Kurs zuerst, dann der aus der Reisekasse, dann der Tageskurs
       kurs: c => { const k = lies('kurs:' + c, null); let r = null; if (c === 'THB' && !k?.hand) try { r = JSON.parse(localStorage.getItem('reisekasse:set'))?.rate; } catch { /* keine Reisekasse */ } return r > 0 ? r : k?.rate; },
       setzeKurs: (c, rate) => { if (rate) merke('kurs:' + c, { rate, am: Date.now(), hand: true }); else { localStorage.removeItem('unterwegs:kurs:' + c); holeKurs(); } } });
