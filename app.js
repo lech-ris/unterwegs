@@ -242,33 +242,39 @@ function zeichneRoute() {
   $('startWahl').textContent = 'Start: ' + (start ? start.name : pos && !weitWeg() ? 'Mein Standort' : 'bitte wählen');
   $('aufKarte').disabled = !r; zeichneVarianten();
   $('teilen').disabled = !r;
-  $('maps').parentElement.classList.toggle('hide', !r); $('ganz').classList.toggle('hide', !r);
+  for (const k of ['maps', 'ganz', 'ganzText']) $(k).classList.toggle('hide', !r);
   if (!r) {
     box.innerHTML = `<div class="karte"><strong>${start || (pos && !weitWeg()) ? 'Keine Verbindung gefunden' : 'Von wo startest du?'}</strong><p class="mut">${start || (pos && !weitWeg()) ? 'Im gespeicherten Netz gibt es dafür keinen Weg.' : weitWeg() ? `Du bist nicht in ${esc(stadt.name)}. Wähle einen Start zum Planen.` : 'Dein Standort ist noch nicht da. Du kannst auch eine Station wählen.'}</p><div class="zeile"><button data-start>Start wählen</button></div></div>`; return;
   }
-  const n = personen(), p = r.preis, sum = p.bis && n > 1 ? `${n} Personen ${geld(p, n)}` : '';
-  let h = `<div class="karte neben"><div><div class="gross">${geld(p)}</div><div class="mut">${p.bis ? 'pro Person' + euro(p.bis) : ''}${sum ? '<br>' + sum : ''}${p.offen && p.bis ? '<br>plus Preis vor Ort' : ''}</div></div><div style="text-align:right"><div class="gross">${minuten(r.min)}</div><div class="mut">${r.umstiege ? r.umstiege + (r.umstiege > 1 ? ' Umstiege' : ' Umstieg') : 'ohne Umstieg'}</div></div></div>`;
+  // Eine Zeile genügt: Dauer und Preis stehen schon in der Auswahl darüber, außer es gibt nur einen Weg
+  const n = personen(), p = r.preis, allein = liste.length < 2 || schritt;
+  let h = `<p class="summe">${allein ? `<b>${minuten(r.min)}</b>${p.bord && !p.bis ? '' : ', '}` : ''}<b>${p.bord && !p.bis ? '' : geld(p)}</b>${p.bis ? ' pro Person' + euro(p.bis) : ''}${p.bis && n > 1 ? `, <span>${n} Personen <b>${geld(p, n)}</b></span>` : ''}${p.offen && p.bis ? ', plus Preis vor Ort' : ''}</p>`;
   if (r.egal) h = '<p class="warn">Um diese Zeit fährt laut Plan nichts Passendes. So geht es zu normalen Zeiten:</p>' + h;
   r.schritte.forEach((s, i) => {
     const an = i === schritt, z = s.nach, live = an && !start && pos && hatOrt(z) ? meter(pos, z) : null;
     const nr = `<span class="n" style="${s.art === 'fahrt' ? 'background:' + s.farbe : ''}">${i + 1}</span>`;
-    let t;
-    if (s.art === 'bord') t = `<div><strong>An Bord bleiben bis ${esc(z.name)}</strong><span class="mut">${live != null ? m(live) + ' Luftlinie, ' : ''}${minuten(s.min)} Frag, ob dein Boot dort hält. Der Preis für dieses Boot ist nicht eingerechnet.</span></div>${live != null && live > 40 ? pfeil(peilung(pos, z)) : ''}`;
-    else if (s.art === 'fuss') t = `<div><strong>Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}</strong><span class="mut">${live != null ? m(live) + ' Luftlinie, ' : s.grad == null ? '' : nachH(s.grad) + ', '}${minuten(s.min)}</span></div>${live != null && live > 40 ? pfeil(peilung(pos, z)) : ''}`;
+    let kopf, unten, extra = '';
+    if (s.art === 'bord') { kopf = `<strong>An Bord bleiben bis ${esc(z.name)}</strong>`; unten = `${live != null ? m(live) + ' Luftlinie, ' : ''}${minuten(s.min)}`; extra = '<p class="mut">Frag, ob dein Boot dort hält. Der Preis für dieses Boot ist nicht eingerechnet.</p>'; }
+    else if (s.art === 'fuss') { kopf = `<strong>Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}</strong>`; unten = `${live != null ? m(live) + ' Luftlinie, ' : s.grad == null ? '' : nachH(s.grad) + ', '}${minuten(s.min)}`; }
     else {
-      const letzte = s.verkehr === 'boot' && s.letzte && !r.egal ? `Letzte Abfahrt hier laut Plan ca. ${hhmm(s.letzte)}. ` : '';
-      t = `<div><span class="mut">${esc(s.name)}${s.erkennen ? ' · ' + esc(s.erkennen) : ''}</span><strong>${s.grad == null ? '' : gross(nachH(s.grad)) + ', '}Richtung ${esc(s.richtung)}</strong><p>Einsteigen: ${esc(s.von.name)}<br>Aussteigen: <b>${esc(s.nach.name)}</b>${s.stationen ? ` (${s.stationen === 1 ? '1 Station' : s.stationen + ' Stationen'})` : ''}</p>
-      <span class="mut">${minuten(s.min)} Fahrt, ${s.preis?.drin ? 'im Preis enthalten' : geld(s.preis)}. ${letzte}</span>${live != null ? `<p class="live">Noch ${m(live)} Luftlinie bis zum Ausstieg${live < 700 ? ', gleich aussteigen' : ''}</p>` : ''}${s.unsicher ? '<p class="warn">Fahrzeiten nicht bestätigt. Am Anleger fragen.</p>' : ''}</div>`;
+      const zahl = s.stationen ? ` (${s.stationen === 1 ? '1 Station' : s.stationen + ' Stationen'})` : '';
+      kopf = `<span class="mut">${esc(s.name)}${an && s.erkennen ? ' · ' + esc(s.erkennen) : ''}</span><strong>${s.grad == null ? '' : gross(nachH(s.grad)) + ', '}Richtung ${esc(s.richtung)}</strong>${an ? `<p>Einsteigen: ${esc(s.von.name)}<br>Aussteigen: <b>${esc(s.nach.name)}</b>${zahl}</p>` : `<p>Von ${esc(s.von.name)} bis <b>${esc(s.nach.name)}</b>${zahl}</p>`}`;
+      unten = `${minuten(s.min)} Fahrt, ${s.preis?.drin ? 'im Preis enthalten' : geld(s.preis)}`;
+      if (s.verkehr === 'boot' && s.letzte && !r.egal) unten += `. Letzte Abfahrt hier laut Plan ca. ${hhmm(s.letzte)}`;
+      if (live != null) extra += `<p class="live">Noch ${m(live)} Luftlinie bis zum Ausstieg${live < 700 ? ', gleich aussteigen' : ''}</p>`;
+      if (s.unsicher) extra += '<p class="warn">Fahrzeiten nicht bestätigt. Am Anleger fragen.</p>';
     }
-    h += `<div class="karte schritt ${i < schritt ? 'fertig' : ''}" ${an ? `style="border:2px solid ${s.farbe || '#8a929a'}"` : ''}>${nr}${t}</div>`;
-    if (an) h += `<div class="zeile">${i ? '<button data-schritt="-1">Zurück</button>' : ''}<button data-schritt="1">${i === r.schritte.length - 1 ? 'Angekommen' : 'Erledigt, weiter'}</button></div>`;
+    // Der Weiter-Knopf sitzt im aktuellen Schritt neben der Zeitangabe und braucht keine eigene Zeile
+    const knopf = an ? `${i ? '<button data-schritt="-1" aria-label="Schritt zurück">‹</button>' : ''}<button data-schritt="1">${i === r.schritte.length - 1 ? 'Angekommen' : 'Weiter'}</button>` : '';
+    const zeiger = s.art !== 'fahrt' && live != null && live > 40 ? pfeil(peilung(pos, z)) : '';
+    h += `<div class="karte schritt ${i < schritt ? 'fertig' : ''}" ${an ? `style="border:2px solid ${s.farbe || '#8a929a'}"` : ''}>${nr}<div><div class="neben"><div>${kopf}</div>${zeiger}</div>${extra}<div class="neben unten"><span class="mut">${unten}</span>${knopf ? `<span class="tun">${knopf}</span>` : ''}</div></div></div>`;
   });
   const bahnSpaet = r.schritte.some(s => s.verkehr === 'bahn') && (w.min >= 1380 || w.min < 360);
   h += `<p class="mut">${bahnSpaet ? 'Letzte oder erste Bahn an der Station prüfen. ' : ''}Zeiten geschätzt, kein Live-Fahrplan. Preise Stand ${new Date(stadt.stand).toLocaleDateString('de-DE')}.${w.tag === 'holiday' ? ' Heute ist Feiertag, Boote können anders fahren.' : ''}</p>`;
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
   const f = r.schritte.slice(schritt).find(s => s.art === 'fuss'), z = f && googleOrt(f.nach), ganz = ganzeStrecke();
-  $('ganz').classList.toggle('hide', !ganz); if (ganz) $('ganz').querySelector('a').href = ganz;
-  $('maps').parentElement.classList.toggle('hide', !f);
+  for (const k of ['ganz', 'ganzText']) $(k).classList.toggle('hide', !ganz); if (ganz) $('ganz').href = ganz;
+  $('maps').classList.toggle('hide', !f);
   if (f) $('maps').href = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + encodeURIComponent(z);
 }
 $('route').onclick = e => {
@@ -280,8 +286,11 @@ $('route').onclick = e => {
 };
 /* Alle Wege nebeneinander, der gewählte ist umrandet */
 const routenWahl = () => liste.map((r, i) => {
-  const womit = r.schritte.filter(s => s.art === 'fahrt').map(s => `<span><i class="punkt" style="background:${s.farbe}"></i>${esc(s.name)}${s.grad == null ? '' : ` <em>${nachH(s.grad)}</em>`}</span>`).join('') || `<span>${r.schritte[0].art === 'bord' ? 'Boot bis ' + esc(r.schritte[0].nach.name) : 'Nur zu Fuß'}</span>`;
-  return `<button class="weg" data-i="${i}" aria-pressed="${i === wahl}"><span class="kopf"><b>${minuten(r.min)}</b><b>${geld(r.preis)}</b></span><span class="womit">${womit}</span><span class="mut">${r.umstiege ? r.umstiege + 'x umsteigen' : 'ohne Umstieg'}, ${Math.round(r.fuss)} Min. zu Fuß</span>${r.vorteil.length ? `<span class="vorteil">${esc(r.vorteil.slice(0, 2).join(', '))}</span>` : ''}</button>`;
+  // Kurz: jede Linie einmal, Namen und Himmelsrichtung stehen bei den Schritten
+  const kurz = s => s.verkehr === 'boot' ? 'Boot' : /^Airport/.test(s.name) ? 'ARL' : /^Rot/.test(s.name) ? 'Rot' : s.name.split(' ')[0];
+  const f = r.schritte.filter(s => s.art === 'fahrt').filter((s, k, l) => !k || l[k - 1].linie !== s.linie);
+  const womit = f.map(s => `<span><i class="punkt" style="background:${s.farbe}"></i>${esc(kurz(s))}</span>`).join('') || `<span>${r.schritte[0].art === 'bord' ? 'Boot bis ' + esc(r.schritte[0].nach.name) : 'Nur zu Fuß'}</span>`;
+  return `<button class="weg" data-i="${i}" aria-pressed="${i === wahl}"><span class="kopf"><b>${minuten(r.min)}</b><b>${geld(r.preis)}</b></span><span class="womit">${womit}</span><span class="mut">${r.umstiege ? r.umstiege + (r.umstiege > 1 ? ' Umstiege' : ' Umstieg') : 'kein Umstieg'}, ${Math.round(r.fuss)} Min. Fuß</span><span class="vorteil">${esc(r.vorteil[0] || '')}</span></button>`;
 }).join('');
 function zeichneVarianten() {
   // Unterwegs passen die alten Alternativen nicht mehr, dann ab dem aktuellen Ort neu suchen
