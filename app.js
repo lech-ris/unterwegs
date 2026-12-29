@@ -5,6 +5,7 @@ import firebase from './firebase-config.js';
 import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, etappen, uhr, netz, ort, routen } from './route.js';
 import { hilfe } from './hilfe.js';
 import * as Z from './notizen.js';
+import { bild as belegBild } from './belege.js';
 
 const $ = i => document.getElementById(i), K = 'unterwegs:';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -326,11 +327,18 @@ $('teilen').onclick = () => {
 /* Karte: Mercator-ähnlich um die Stadtmitte, Einheiten in Metern */
 let sicht = null;
 const xy = p => { const c = Math.cos(stadt.mitte[0] * Math.PI / 180); return [(p.lon - stadt.mitte[1]) * 111320 * c, (stadt.mitte[0] - p.lat) * 111320]; };
+/* Kartenhöhe aus dem wirklich freien Platz: Die Filterreihe darunter bleibt sichtbar, auch mit großer Schrift, Meldung oder Update-Knopf */
+function passeAn() {
+  if (ansicht !== 'vKarte') return;
+  const f = $('kFilter').offsetHeight, frei = $('fuss').getBoundingClientRect().top - $('kBox').getBoundingClientRect().top - scrollY - (f && f + 10) - 10;
+  $('kBox').style.height = Math.max(220, frei - 80, Math.min(340, frei)) + 'px';
+}
+addEventListener('resize', passeAn); { const w = new ResizeObserver(passeAn); for (const i of ['neu', 'meldung', 'fuss', 'kFilter']) w.observe($(i)); }
 function messe() { const b = $('kBox').getBoundingClientRect(); sicht.w = b.width; sicht.h = b.height; $('karte').setAttribute('viewBox', `0 0 ${b.width} ${b.height}`); }
 new ResizeObserver(() => { if (sicht && ansicht === 'vKarte' && $('kBox').offsetWidth) { messe(); male(); } }).observe($('kBox')); // Filterreihe an oder aus, Handy gedreht
 function zeichneKarte() {
   ladeKasse(); if (!sicht) { const [x, y] = pos && !weitWeg() ? xy(pos) : [0, 0]; sicht = { x, y, mpp: pos && !weitWeg() ? 8 : 22 }; }
-  messe();
+  passeAn(); messe();
   $('kQuelle').innerHTML = `Lagedaten: <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">${esc(stadt.geodaten.text)}</a>, ${esc(stadt.geodaten.lizenz)}.`;
   ebenen(); if (setzen) hinweis('<b>Tippe auf die richtige Stelle</b><div class="zeile"><button data-abbruch>Abbrechen</button></div>'); else if (karteOffen?.startsWith('marke:')) haltKarte(karteOffen); male(); ladeGrund();
 }
@@ -356,8 +364,15 @@ async function ladeGrund() {
   male();
 }
 const EBENEN = { kSehen: 'sehen', kMeine: 'meine', kGeld: 'geld' };
-const ebenen = () => { for (const [i, k] of Object.entries(EBENEN)) { const an = lies(k, true); $(i).setAttribute('aria-pressed', an); $(i).classList.toggle('an', an); } $('kGeld').classList.toggle('hide', !kasse.length); $('kFilter').classList.toggle('hide', !geldAn()); $('kWeg').classList.toggle('hide', !routeAn); };
-for (const [i, k] of Object.entries(EBENEN)) $(i).onclick = () => { merke(k, !lies(k, true)); if (k === 'geld' && karteOffen?.startsWith('geld')) blattZu(); ebenen(); male(); };
+const ebenen = () => { for (const [i, k] of Object.entries(EBENEN)) { const an = lies(k, true); $(i).setAttribute('aria-pressed', an); $(i).classList.toggle('an', an); } $('kGeld').textContent = fotosAn() ? 'Ausgaben/Fotos' : 'Ausgaben'; $('kGeld').classList.toggle('hide', !kasse.length); $('kFilter').classList.toggle('hide', !geldAn()); $('kWeg').classList.toggle('hide', !routeAn); passeAn(); };
+for (const [i, k] of Object.entries(EBENEN)) $(i).onclick = () => {
+  if (k !== 'geld') merke(k, !lies(k, true));
+  else { // drei Stufen: Ausgaben, Ausgaben mit Fotos, aus
+    const an = lies('geld', true), f = an && !lies('geldFotos', false); merke('geld', !an || f); merke('geldFotos', f); if (karteOffen?.startsWith('geld')) blattZu();
+    if (f && !kasse.some(a => hatOrt(a) && a.fotos?.length)) toast('Noch keine Zahlung mit Ort und Foto auf diesem Handy');
+  }
+  ebenen(); male();
+};
 function male() {
   const P = p => { const [x, y] = xy(p); return [(x - sicht.x) / sicht.mpp + sicht.w / 2, (y - sicht.y) / sicht.mpp + sicht.h / 2]; };
   const F = l => l.map(q => q.map(v => v.toFixed(1)).join(',')).join(' '), drin = ([x, y]) => x > -40 && y > -20 && x < sicht.w + 40 && y < sicht.h + 20;
@@ -375,6 +390,15 @@ function male() {
   const text = [], belegt = [];
   geldGruppen = geldAn() ? G.gruppen(G.waehle(kasse, geldFilter).filter(hatOrt).map(a => { const [x, y] = P(a); return { a, x, y: y - 25 }; }).filter(q => drin([q.x, q.y]))) : [];
   for (const g of geldGruppen) { const s = G.summe(g.l, kursHier()); g.t = s.ohneKurs === g.l.length ? 'ohne Kurs' : euroKurz(s.euro); g.w = g.t.length * 7.5 + 18; belegt.push([g.x - g.w / 2 - 2, g.y - 16, g.x + g.w / 2 + 2, g.y + 16]); }
+  // Fotos: über, neben oder unter dem Betrag. Ist kein Platz, zeigt der Betrag eine Kamera, näher heran erscheint das Foto.
+  if (fotosAn()) {
+    for (const g of geldGruppen) if (g.fotos = g.l.reduce((n, a) => n + (a.fotos?.length || 0), 0)) {
+      const id = g.l.find(a => a.fotos?.length).fotos[0], u = miniBild(id); if (u === null) g.fotos = 0; if (!u) continue;
+      g.bild = [[g.x - 26, g.y - 70], [g.x + g.w / 2 + 4, g.y - 26], [g.x - g.w / 2 - 56, g.y - 26], [g.x - 26, g.y + 26]].find(([x, y]) => !belegt.some(c => x < c[2] && x + 52 > c[0] && y < c[3] && y + 52 > c[1]));
+      if (g.bild) { g.u = u; belegt.push([g.bild[0], g.bild[1], g.bild[0] + 52, g.bild[1] + 52]); }
+    }
+    for (const g of geldGruppen) if (g.fotos && !g.bild) { g.t += ' 📷'; g.w += 22; }
+  }
   const frei = (...n) => !n.some(b => belegt.some(c => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1])) && belegt.push(...n);
   // Name neben das Zeichen: rechts, sonst links, darunter oder darüber, je nachdem wo Platz ist
   const wort = (x, y, t, art = '', ab = 10) => {
@@ -434,7 +458,7 @@ function male() {
   if (punkt) { const [x, y] = P(punkt); o += `<path d="M${x} ${y}l-7-10a14 14 0 1 1 14 0z" style="fill:var(--acc)" stroke="#fff" stroke-width="2"/><circle cx="${x}" cy="${y - 21}" r="5" fill="#fff"/>`; }
   if (pos) { const [x, y] = P(pos); o += `<circle cx="${x}" cy="${y}" r="${Math.min(400, Math.max(12, pos.acc / sicht.mpp))}" fill="#3b82f633"/><circle cx="${x}" cy="${y}" r="8" fill="#3b82f6" stroke="#fff" stroke-width="3"/>`; }
   // zuletzt und über der Stelle, damit der eigene Standort den Betrag nicht verdeckt
-  for (const g of geldGruppen) o += `<g class="geld"><rect x="${g.x - g.w / 2}" y="${g.y - 14}" width="${g.w}" height="28" rx="14"/><path d="M${g.x - 6} ${g.y + 13}l6 11 6 -11z"/><text x="${g.x}" y="${g.y + 5}">${g.t}</text></g>`;
+  for (const g of geldGruppen) o += `<g class="geld"><rect x="${g.x - g.w / 2}" y="${g.y - 14}" width="${g.w}" height="28" rx="14"/><path d="M${g.x - 6} ${g.y + 13}l6 11 6 -11z"/><text x="${g.x}" y="${g.y + 5}">${g.t}</text>${g.bild ? `<rect class="rahmen" x="${g.bild[0]}" y="${g.bild[1]}" width="52" height="52" rx="6"/><image href="${g.u}" x="${g.bild[0] + 3}" y="${g.bild[1] + 3}" width="46" height="46"/>${g.fotos > 1 ? `<circle cx="${g.bild[0] + 48}" cy="${g.bild[1] + 4}" r="10"/><text class="zahl" x="${g.bild[0] + 48}" y="${g.bild[1] + 8}">${g.fotos > 99 ? '99' : g.fotos}</text>` : ''}` : ''}</g>`;
   $('kOben').innerHTML = o;
 }
 const ichAufKarte = () => sicht && male();
@@ -457,7 +481,7 @@ $('karte').onpointerup = $('karte').onpointercancel = e => {
   if (e.type === 'pointerup' && gezogen <= 6) { // nächster Halt oder Ort im Umkreis von 28 px, sonst der angetippte Punkt
     const c = Math.cos(stadt.mitte[0] * Math.PI / 180), hier = { lat: +(stadt.mitte[0] - (sicht.y + (e.offsetY - sicht.h / 2) * sicht.mpp) / 111320).toFixed(6), lon: +(stadt.mitte[1] + (sicht.x + (e.offsetX - sicht.w / 2) * sicht.mpp) / 111320 / c).toFixed(6) };
     if (setzen) return setzePunkt(hier);
-    const g = geldGruppen.findLast(g => Math.abs(g.x - e.offsetX) < Math.max(24, g.w / 2 + 4) && Math.abs(g.y - e.offsetY) < 22);
+    const g = geldGruppen.findLast(g => Math.abs(g.x - e.offsetX) < Math.max(24, g.w / 2 + 4) && Math.abs(g.y - e.offsetY) < 22) || geldGruppen.findLast(g => g.bild && e.offsetX >= g.bild[0] && e.offsetX <= g.bild[0] + 52 && e.offsetY >= g.bild[1] && e.offsetY <= g.bild[1] + 52);
     if (g) { punkt = null; if (g.l.length === 1) geldEine(g.l[0].id); else geldListe(g.l.map(a => a.id), 'an dieser Stelle'); return male(); }
     let best = null; for (const [id, h] of [...Object.entries(stadt.halte), ...stadt.ziele.filter(z => z.art === 'flughafen' || lies('sehen', true)).map(z => ['ziel:' + z.id, z]), ...(lies('meine', true) ? marken.map(o => ['marke:' + o.id, o]) : [])]) if (hatOrt(h)) { const [x, y] = xy(h), d = Math.hypot((x - sicht.x) / sicht.mpp + sicht.w / 2 - e.offsetX, (y - sicht.y) / sicht.mpp + sicht.h / 2 - (id.startsWith('marke:') && sicht.mpp <= 25 ? 16 : 0) - e.offsetY); if (d < (id.startsWith('marke:') ? 20 : 28) && (!best || d < best.d)) best = { id, d }; }
     // Wie in anderen Karten: Ist etwas offen, schließt ein Tipp daneben. Erst der nächste wählt eine neue Stelle.
@@ -503,13 +527,26 @@ $('kHalt').onclick = e => {
   if ('wegweg' in d) routeWeg();
   if ('zu' in d) blattZu();
   if ('abbruch' in d) { if (setzen?.startsWith('geld:')) { const id = setzen.slice(5); setzen = null; geldEine(id); } else history.back(); }
+  if (d.geldfoto) zeigeFoto(geldBilder[+d.geldfoto], null);
   if (d.geld) geldEine(d.geld);
   if (d.geldOrt) { setzen = 'geld:' + d.geldOrt; hinweis('<b>Tippe auf die Stelle, an der du bezahlt hast</b><div class="zeile"><button data-abbruch>Abbrechen</button></div>'); male(); }
   if (d.geldAlt) { const o = lies('geldorte', {}); delete o[d.geldAlt]; merke('geldorte', o); ladeKasse(); geldEine(d.geldAlt); male(); }
 };
 
 /* Ausgaben aus der Reisekasse. Korrigierte Orte liegen getrennt unter geldorte, damit nie zwei Apps denselben Eintrag schreiben. */
-const KASSE = 'reisekasse:items', geldAn = () => kasse.length > 0 && lies('geld', true);
+const KASSE = 'reisekasse:items', geldAn = () => kasse.length > 0 && lies('geld', true), fotosAn = () => geldAn() && lies('geldFotos', false);
+/* Kleine Bilder für die Karte: einmal je Sitzung und nacheinander erzeugt, damit das Handy flüssig bleibt */
+const mini = new Map(); let miniLauf = Promise.resolve();
+function miniBild(id) {
+  if (!mini.has(id)) { mini.set(id, ''); miniLauf = miniLauf.then(async () => { const b = await belegBild(id), x = b && await createImageBitmap(b); if (!x) return mini.set(id, null), ansicht === 'vKarte' && male(); mini.set(id, await kleiner(x, 112, .75, true)); x.close(); if (ansicht === 'vKarte' && fotosAn()) male(); }).catch(() => {}); }
+  return mini.get(id);
+}
+let geldBilder = [];
+async function geldFotos(a) {
+  const l = (await Promise.all(a.fotos.map(id => belegBild(id).catch(() => null)))).filter(Boolean), box = $('gFotos'); if (!box || box.dataset.id !== a.id) return;
+  geldBilder.forEach(u => URL.revokeObjectURL(u)); geldBilder = l.map(b => URL.createObjectURL(b));
+  box.innerHTML = geldBilder.map((u, i) => `<button data-geldfoto="${i}" aria-label="Foto ${i + 1} groß"><img src="${u}" alt=""></button>`).join(''); box.classList.toggle('hide', !l.length);
+}
 const kursHier = () => stadt.waehrung.code === 'THB' ? lies('kurs:THB', null)?.rate : null; // die Reisekasse kennt nur Baht und Euro
 const euroGenau = x => x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 const euroKurz = x => Math.abs(x) < 10 ? x.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' €' : Math.round(x).toLocaleString('de-DE') + ' €';
@@ -535,7 +572,8 @@ function geldListe(ids, wo) {
 function geldEine(id) {
   const a = kasse.find(a => a.id === id); if (!a) return blattZu();
   const e = G.inEuro(a, kursHier()), da = hatOrt(a);
-  blatt(`<b>${original(a)}${a.waehrung !== 'EUR' && e != null ? ' · ' + euroGenau(e) : ''}</b><div>${esc(a.notiz || a.art)}</div><div class="mut">${tagName(a.tag, true)}, ${esc(a.zeit)}${a.notiz ? ', ' + esc(a.art) : ''}${a.teil ? '<br>' + esc(a.teil) : ''}<br>${!da ? 'Kein Ort gespeichert.' : a.korrigiert ? 'Ort von dir gesetzt.' : (a.sicht && !a.genau ? 'Ort gespeichert' : 'Ort beim Eintragen') + (a.genau ? `, auf ${m(a.genau)} genau` : '') + '.' + (a.sicht || '')}</div><div class="zeile"><button data-geld-ort="${esc(id)}">${da ? 'Ort korrigieren' : 'Ort setzen'}</button>${a.korrigiert ? `<button data-geld-alt="${esc(id)}">Zurücksetzen</button>` : ''}</div>`, 'geld', a);
+  blatt(`<b>${original(a)}${a.waehrung !== 'EUR' && e != null ? ' · ' + euroGenau(e) : ''}</b><div>${esc(a.notiz || a.art)}</div><div class="mut">${tagName(a.tag, true)}, ${esc(a.zeit)}${a.notiz ? ', ' + esc(a.art) : ''}${a.teil ? '<br>' + esc(a.teil) : ''}<br>${!da ? 'Kein Ort gespeichert.' : a.korrigiert ? 'Ort von dir gesetzt.' : (a.sicht && !a.genau ? 'Ort gespeichert' : 'Ort beim Eintragen') + (a.genau ? `, auf ${m(a.genau)} genau` : '') + '.' + (a.sicht || '')}</div>${a.fotos?.length ? `<div id="gFotos" class="fotos" data-id="${esc(a.id)}"></div>` : ''}<div class="zeile"><button data-geld-ort="${esc(id)}">${da ? 'Ort korrigieren' : 'Ort setzen'}</button>${a.korrigiert ? `<button data-geld-alt="${esc(id)}">Zurücksetzen</button>` : ''}</div>`, 'geld', a);
+  if (a.fotos?.length) geldFotos(a);
 }
 /* Aus der Kasse: eine Ausgabe auf der Karte zeigen, dort lässt sich ihr Ort setzen */
 function geldZeigen(id) {

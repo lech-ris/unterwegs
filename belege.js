@@ -8,6 +8,8 @@ const lauf = async (art, f) => { const t = (await db()).transaction('f', art); r
 export const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const sichere = (id, blob) => lauf('readwrite', s => s.put(blob, id));
 export const ids = () => lauf('readonly', s => s.getAllKeys());
+/* Ein Foto nach Kennung. Mit rk- davor stammt es aus der Reisekasse. */
+export const bild = async id => await hole(id).catch(() => null) || (id.startsWith('rk-') ? (await ausReisekasse([id.slice(3)]))[0] : null) || null;
 /* Alle oder keines */
 export const sichereAlle = l => lauf('readwrite', s => { for (const [id, blob] of l) s.put(blob, id); });
 export const hole = id => lauf('readonly', s => s.get(id));

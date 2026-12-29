@@ -9,7 +9,7 @@ export function ausgaben(text, orte = {}) {
   return l.filter(r => r && typeof r.id === 'string' && !r.gone && !r.x && zahl(r.amt) && /^\d{4}-\d\d-\d\d$/.test(r.d)).map(r => {
     const neu = Object.hasOwn(orte, r.id) ? punkt(orte[r.id]) : null, p = neu || punkt(r.pos);
     return { id: r.id, tag: r.d, zeit: String(r.t || ''), betrag: r.amt, waehrung: String(r.cur || ''), kurs: r.rate > 0 ? r.rate : null, art: String(r.cat || 'Sonstiges'), notiz: String(r.note || ''),
-      lat: p?.lat ?? null, lon: p?.lon ?? null, korrigiert: !!neu, genau: !neu && p && zahl(r.pos.acc) ? r.pos.acc : null };
+      lat: p?.lat ?? null, lon: p?.lon ?? null, korrigiert: !!neu, genau: !neu && p && zahl(r.pos.acc) ? r.pos.acc : null, fotos: Array.isArray(r.pics) ? r.pics.filter(x => typeof x === 'string').map(x => 'rk-' + x) : [] };
   }).sort((a, b) => (b.tag + b.zeit).localeCompare(a.tag + a.zeit));
 }
 /* Kennungen der Belegfotos einer Ausgabe der Reisekasse */
