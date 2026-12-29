@@ -340,8 +340,9 @@ const xy = p => { const c = Math.cos(stadt.mitte[0] * Math.PI / 180); return [(p
 function passeAn() {
   if (ansicht !== 'vKarte') return;
   const f = $('kFilter').offsetHeight, frei = $('fuss').getBoundingClientRect().top - $('kBox').getBoundingClientRect().top - scrollY - (f && f + 10) - 10;
-  $('kBox').style.height = Math.max(220, frei - 80, Math.min(340, frei)) + 'px';
+  $('kBox').style.height = Math.max(220, frei) + 'px';
 }
+$('kOsm').onclick = () => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' }); // volle Quellenangabe steht unter der Karte
 addEventListener('resize', passeAn); { const w = new ResizeObserver(passeAn); for (const i of ['neu', 'meldung', 'fuss', 'kFilter']) w.observe($(i)); }
 function messe() { const b = $('kBox').getBoundingClientRect(); sicht.w = b.width; sicht.h = b.height; $('karte').setAttribute('viewBox', `0 0 ${b.width} ${b.height}`); }
 new ResizeObserver(() => { if (sicht && ansicht === 'vKarte' && $('kBox').offsetWidth) { messe(); male(); } }).observe($('kBox')); // Filterreihe an oder aus, Handy gedreht
