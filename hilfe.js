@@ -81,7 +81,7 @@ export function hilfe({ $, esc, lies, merke, toast, geh, teile, geld, euro, land
       $('vRegeln').innerHTML = `<p class="mut">Stand ${tag(L.stand)}. Keine Rechtsberatung. Regeln ändern sich, im Zweifel gilt die verlinkte Quelle.</p>` + L.regeln.map(g => `<h2>${esc(g.titel)}</h2>` + g.punkte.map(p => `<details><summary><span style="flex:1">${esc(p.titel)}</span>${p.ernst ? '<span class="ernst">Wichtig</span>' : ''}</summary>${esc(p.text)}${quellen(p.quellen)}</details>`).join('')).join('');
     },
     vAnleitung() {
-      $('vAnleitung').innerHTML = ANLEITUNG.filter(([t]) => kasse || t !== 'Gruppenkasse').map(([t, s]) => [t, kasse && t === 'Deine Daten' ? [...s, 'Einträge für die Gruppe liegen bei Google Firebase in Frankfurt. Alle in der Gruppe sehen sie.'] : s]).map(([t, s], i) => `<details ${i ? '' : 'open'}><summary>${esc(t)}</summary><ol>${s.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>`).join('')
+      $('vAnleitung').innerHTML = ANLEITUNG.filter(([t]) => kasse || t !== 'Gruppenkasse').map(([t, s]) => [t, kasse && t === 'Deine Daten' ? [...s, 'Einträge für die Gruppe liegen bei Google Firebase. Alle in der Gruppe sehen sie.'] : s]).map(([t, s], i) => `<details ${i ? '' : 'open'}><summary>${esc(t)}</summary><ol>${s.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>`).join('')
         + '<details><summary>Quellen und Lizenzen</summary><p class="mut">Zeigebilder: Noto Emoji, © Google Inc., <a href="lizenzen/noto-emoji.txt" target="_blank" rel="noopener">Apache-Lizenz 2.0</a>. Quellen zu Nummern und Regeln stehen direkt beim Eintrag, Kartendaten unter „Mehr“.</p></details>';
     },
     vTafel() {

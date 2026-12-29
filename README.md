@@ -42,14 +42,14 @@ Die Karte liest `reisekasse:items` aus dem localStorage der Reisekasse. Das geht
 
 ## Gruppenkasse
 
-Sichtbar, sobald in `firebase-config.js` ein Projekt steht. Anmeldung anonym, Datenbank Firestore in Frankfurt. Der Gruppencode (60 Bit) ist die Dokument-ID: Wer ihn kennt, kann beitreten, auflisten kann niemand. Wer beitritt, kann sich als vorhandene Person ausgeben, das ist für neue Handys gewollt.
+Sichtbar, sobald in `firebase-config.js` ein Projekt steht. Anmeldung anonym, Datenbank Firestore. Der Gruppencode (60 Bit) ist die Dokument-ID: Wer ihn kennt, kann beitreten, auflisten kann niemand. Wer beitritt, kann sich als vorhandene Person ausgeben, das ist für neue Handys gewollt.
 
 - Einträge liegen zuerst auf dem Handy (`unterwegs:gruppe:<Code>`) und gelten erst nach Bestätigung des Servers als gesendet. Private Einträge werden nie gesendet.
 - Beträge sind ganze Hundertstel, der Kurs steht im Eintrag. Salden werden nie gespeichert, sondern überall aus den Einträgen gerechnet.
 - Jeder ändert nur eigene Einträge. Gelöschtes wird markiert. Der Gründer kann die ganze Gruppe löschen.
 - Abgleich alle 20 Sekunden, solange die Kasse offen ist, geladen wird nur Neues.
 
-Regeln testen (Java 21, `firebase-tools` 15): `npx firebase-tools@15 emulators:start --project demo-kasse`, dann `EMULATOR=1 npm test`.
+Regeln testen (Java 21, `firebase-tools` 15): `npx firebase-tools@15 emulators:start --project demo-kasse`, dann `EMULATOR=1 npm test`. `ECHT=1 npm test` prüft das echte Projekt, etwa nach geänderten Regeln.
 
 ## Neue Stadt
 

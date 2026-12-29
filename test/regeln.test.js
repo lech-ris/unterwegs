@@ -3,8 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { wolke } from '../wolke.js';
 import { neuerCode } from '../gruppe.js';
+import echt from '../firebase-config.js';
 
-const skip = !process.env.EMULATOR, K = { apiKey: 'x', projectId: 'demo-kasse', auth: 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1', token: 'http://127.0.0.1:9099/securetoken.googleapis.com/v1', daten: 'http://127.0.0.1:8085/v1' };
+// ECHT=1 prüft stattdessen das Projekt aus firebase-config.js und räumt danach auf.
+const skip = !process.env.EMULATOR && !process.env.ECHT, K = process.env.ECHT ? { ...echt, daten: 'https://firestore.googleapis.com/v1' } : { apiKey: 'x', projectId: 'demo-kasse', auth: 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1', token: 'http://127.0.0.1:9099/securetoken.googleapis.com/v1', daten: 'http://127.0.0.1:8085/v1' };
 const handy = () => { const s = {}; return wolke(K, { lies: (k, d) => s[k] ?? d, merke: (k, v) => { s[k] = v; } }); };
 const nein = p => assert.rejects(p, f => f.status === 403);
 const E = { typ: 'ausgabe', notiz: 'Curry', kat: 'Essen', betrag: 12000, waehrung: 'THB', kurs: 38, zahler: 'persona', fuer: ['persona', 'personb'], tag: '2026-01-01', zeit: '12:00', lat: null, lon: null, autor: 'persona', weg: false };
@@ -26,7 +28,7 @@ test('Zugriffsregeln', { skip }, async t => {
     await ein(a, 'eintrag1');
     await nein(f.liste(P, 'eintraege')); await nein(f.liste(P, 'personen')); await nein(f.hol(`${P}/eintraege/eintrag1`)); await nein(ein(f, 'eintrag2'));
     await nein(f.liste('gruppen/' + neuerCode(), 'eintraege')); await nein(f.schreib([{ pfad: `${P}/geraete/${ua}`, felder: { person: 'personf' }, zeit: 'gesehen' }]));
-    const r = await fetch(`${K.daten}/projects/demo-kasse/databases/(default)/documents/gruppen`); assert.equal(r.status, 403);
+    const r = await fetch(`${K.daten}/projects/${K.projectId}/databases/(default)/documents/gruppen`); assert.equal(r.status, 403);
   });
   await t.test('Nur eigene Einträge ändern', async () => {
     assert.equal((await b.liste(P, 'eintraege'))[0].betrag, 12000);
