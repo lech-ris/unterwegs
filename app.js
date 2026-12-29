@@ -507,16 +507,16 @@ function geldListe(ids, wo) {
 function geldEine(id) {
   const a = kasse.find(a => a.id === id); if (!a) return blattZu();
   const e = G.inEuro(a, kursHier()), da = hatOrt(a);
-  blatt(`<b>${original(a)}${a.waehrung !== 'EUR' && e != null ? ' · ' + euroGenau(e) : ''}</b><div>${esc(a.notiz || a.art)}</div><div class="mut">${tagName(a.tag, true)}, ${esc(a.zeit)}${a.notiz ? ', ' + esc(a.art) : ''}${a.teil ? '<br>' + esc(a.teil) : ''}<br>${!da ? 'Kein Ort gespeichert.' : a.korrigiert ? 'Ort von dir gesetzt.' : 'Ort beim Eintragen' + (a.genau ? `, auf ${m(a.genau)} genau` : '') + '.'}</div><div class="zeile"><button data-geld-ort="${esc(id)}">${da ? 'Ort korrigieren' : 'Ort setzen'}</button>${a.korrigiert ? `<button data-geld-alt="${esc(id)}">Zurücksetzen</button>` : ''}</div>`, 'geld', a);
+  blatt(`<b>${original(a)}${a.waehrung !== 'EUR' && e != null ? ' · ' + euroGenau(e) : ''}</b><div>${esc(a.notiz || a.art)}</div><div class="mut">${tagName(a.tag, true)}, ${esc(a.zeit)}${a.notiz ? ', ' + esc(a.art) : ''}${a.teil ? '<br>' + esc(a.teil) : ''}<br>${!da ? 'Kein Ort gespeichert.' : a.korrigiert ? 'Ort von dir gesetzt.' : (a.sicht && !a.genau ? 'Ort gespeichert' : 'Ort beim Eintragen') + (a.genau ? `, auf ${m(a.genau)} genau` : '') + '.' + (a.sicht || '')}</div><div class="zeile"><button data-geld-ort="${esc(id)}">${da ? 'Ort korrigieren' : 'Ort setzen'}</button>${a.korrigiert ? `<button data-geld-alt="${esc(id)}">Zurücksetzen</button>` : ''}</div>`, 'geld', a);
 }
 /* Aus der Kasse: eine Ausgabe auf der Karte zeigen, dort lässt sich ihr Ort setzen */
 function geldZeigen(id) {
-  merke('geld', true); geldFilter = { tag: '', art: '' }; ladeKasse(); if (!kasse.some(a => a.id === id)) return toast('Auf der Karte stehen nur Ausgaben, an denen du beteiligt bist');
+  merke('geld', true); geldFilter = { tag: '', art: '' }; ladeKasse(); if (!kasse.some(a => a.id === id)) return;
   geh('vKarte'); ladeKasse(); punkt = null; geldEine(id); male();
 }
 $('gSumme').onclick = () => {
   const l = G.waehle(kasse, geldFilter), ohne = l.filter(a => !hatOrt(a)), fern = l.filter(a => hatOrt(a) && !inStadt(a)), s = G.summe(l, kursHier());
-  punkt = null; blatt(`<b>${euroGenau(s.euro)}</b><div class="mut">${l.length} ${l.length === 1 ? 'Ausgabe' : 'Ausgaben'}${geldFilter.tag ? ', ' + tagName(geldFilter.tag) : ''}${geldFilter.art ? ', ' + esc(geldFilter.art) : ''}${s.ohneKurs ? `<br>${s.ohneKurs} ohne Kurs, nicht in der Summe` : ''}</div>${ohne.length ? `<h2>Ohne Ort, nicht auf der Karte</h2>${ohne.map(geldZeile).join('')}` : ''}${fern.length ? `<h2>Weit weg von ${esc(stadt.name)}</h2>${fern.map(geldZeile).join('')}` : ''}<p class="mut">${B ? 'Gruppenausgaben zählen nur mit deinem Anteil. ' : ''}${lieseReisekasse() ? 'Private Ausgaben änderst du in der <a href="../fahrtenbuch/ausgaben/" target="_blank" rel="noopener">Reisekasse</a>. ' : ''}Gespeichert ist der Ort, an dem du eingetragen hast.</p>`, 'geld', null); male();
+  punkt = null; blatt(`<b>${euroGenau(s.euro)}</b><div class="mut">${l.length} ${l.length === 1 ? 'Ausgabe' : 'Ausgaben'}${geldFilter.tag ? ', ' + tagName(geldFilter.tag) : ''}${geldFilter.art ? ', ' + esc(geldFilter.art) : ''}${l.some(a => a.meins != null) ? `<br>Davon dein Anteil: ${euroGenau(l.reduce((x, a) => x + (a.meins ?? G.inEuro(a, kursHier()) ?? 0), 0))}` : ''}${s.ohneKurs ? `<br>${s.ohneKurs} ohne Kurs, nicht in der Summe` : ''}</div>${ohne.length ? `<h2>Ohne Ort, nicht auf der Karte</h2>${ohne.map(geldZeile).join('')}` : ''}${fern.length ? `<h2>Weit weg von ${esc(stadt.name)}</h2>${fern.map(geldZeile).join('')}` : ''}<p class="mut">${B ? 'Gezeigt werden alle Zahlungen der Gruppe mit vollem Betrag und deine privaten. ' : ''}${lieseReisekasse() ? 'Private Ausgaben änderst du in der <a href="../fahrtenbuch/ausgaben/" target="_blank" rel="noopener">Reisekasse</a>. ' : ''}Gespeichert ist der Ort, an dem eingetragen wurde.</p>`, 'geld', null); male();
 };
 /* Neue Ausgaben zeigen, sobald man aus der Reisekasse zurückkommt */
 const kasseNeu = () => { if (stadt && ansicht === 'vKarte' && !setzen) { ladeKasse(); male(); } };
@@ -544,7 +544,7 @@ function hierMerken() {
 }
 $('kHier').onclick = hierMerken;
 async function setzePunkt(p) {
-  if (setzen.startsWith('geld:')) { const id = setzen.slice(5); setzen = null; merke('geldorte', { ...lies('geldorte', {}), [id]: p }); ladeKasse(); geldEine(id); return male(); }
+  if (setzen.startsWith('geld:')) { const id = setzen.slice(5); setzen = null; if (!B?.setzeOrt(id, p)) merke('geldorte', { ...lies('geldorte', {}), [id]: p }); ladeKasse(); geldEine(id); return male(); }
   const o = marken.find(o => o.id === setzen); setzen = null; if (o) { Object.assign(o, p); await sichereMarke(o); toast('Position gesetzt'); } history.back(); }
 const sicher = (b, t) => { if (b.dataset.sicher) return true; b.dataset.sicher = 1; b.textContent = t; b.classList.add('warn'); return false; }; // zweiter Tipp bestätigt
 

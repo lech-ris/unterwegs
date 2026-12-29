@@ -59,8 +59,8 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
       for (const p of P) if (!x.personen[p.id]?.offen) x.personen[p.id] = { name: p.name, ...(p.weg ? { weg: true } : {}) };
       for (const { geaendert, ...e } of E) {
         const da = x.eintraege[e.id]; if (da?.offen) continue;
-        // Den eigenen, nicht geteilten Ort behält nur dieses Handy
-        x.eintraege[e.id] = { ...e, offen: 0, ortTeilen: e.lat != null, ...(da && e.lat == null ? { lat: da.lat, lon: da.lon } : {}), ...Object.fromEntries(['quelle', 'fotos', 'genau', 'wartet'].filter(k => da?.[k] != null).map(k => [k, da[k]])) };
+        // Den nicht geteilten Ort behält nur das Handy, das ihn eingetragen hat
+        x.eintraege[e.id] = { ...e, offen: 0, ortTeilen: e.lat != null, ...(da && e.lat == null && e.autor === x.ich ? { lat: da.lat, lon: da.lon } : {}), ...Object.fromEntries(['quelle', 'fotos', 'genau', 'wartet'].filter(k => da?.[k] != null && (k !== 'genau' || da.lat != null && (e.lat == null || e.lat === da.lat))).map(k => [k, da[k]])) };
       }
       for (const a of A) (x.anteile ||= {})[a.id] = a;
       if (G) x.geraete = G.map(({ person, gesehen }) => ({ person, gesehen }));
@@ -103,6 +103,24 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     if (e.typ === 'wechsel') return `<button class="liste" data-e="${esc(e.id)}"><span><b>Geldwechsel</b><span class="mut">Kurs ${kursText(e.kurs)}. Nur für dich, keine Ausgabe</span></span><span class="r">${original(e)}<br><span class="mut">für ${eur(e.eur)}</span></span></button>`;
     return `<button class="liste" data-e="${esc(e.id)}"><span><b>${z ? `${esc(n(e.zahler))} an ${esc(n(e.fuer[0]))}` : esc(e.notiz || e.kat)}</b><span class="mut">${e.privat ? 'Nur für dich' : z ? 'Rückzahlung' : `${esc(n(e.zahler))} hat gezahlt`}${e.offen && !e.privat ? ', noch nicht gesendet' : ''}${marken(e)}</span></span><span class="r">${original(e)}${z || e.privat ? '' : `<br><span class="mut">${a == null ? 'ohne dich' : 'dein Teil ' + eur(a)}</span>`}</span></button>`;
   };
+  /* Vor dem 29.12.2026 galt ein Ort als „nur für dich sichtbar“. Diese Einträge werden nur auf Wunsch freigegeben, einmal gefragt je Handy. */
+  const ortVon = e => lies('geldorte', {})[e.id] || (e.lat != null ? { lat: e.lat, lon: e.lon } : null);
+  const verborgen = (g, e) => !e.weg && !e.privat && e.typ === 'ausgabe' && e.autor === g.ich && !e.ortTeilen && !!ortVon(e);
+  if (lies('ortalt', null) == null) merke('ortalt', ids().flatMap(id => { const g = lade(id); return liste(g).filter(e => verborgen(g, e)).map(e => e.id); }));
+  const alteOrte = g => { const a = lies('ortalt', []); return a.length ? liste(g).filter(e => a.includes(e.id) && verborgen(g, e)) : []; };
+  const fertigOrte = l => merke('ortalt', lies('ortalt', []).filter(id => !l.includes(id)));
+  function gibFrei(g) {
+    const l = alteOrte(g).map(e => [e.id, ortVon(e)]); if (!aendere(g.id, x => { for (const [id, p] of l) Object.assign(x.eintraege[id], p, { ortTeilen: true, offen: (x.eintraege[id].offen || 0) + 1 + Date.now() % 1e6 }); })) return;
+    const o = lies('geldorte', {}); for (const [id] of l) delete o[id]; merke('geldorte', o); fertigOrte(l.map(x => x[0])); toast('Orte freigegeben'); auffrischen(); neuGezeichnet(); abgleich();
+  }
+  /* Auf der Karte gesetzt: Bei eigenen Einträgen gehört der Ort in den Eintrag, damit ihn auch die anderen sehen. false: kein eigener Eintrag */
+  function setzeOrt(id, p) {
+    const g = ids().map(lade).find(g => g.eintraege[id]), e = g?.eintraege[id]; if (!e || e.autor !== g.ich) return false;
+    const teilen = !e.privat && (e.ortTeilen || !ortVon(e));
+    if (!aendere(g.id, x => { const y = x.eintraege[id]; Object.assign(y, p, { ortTeilen: teilen }); delete y.genau; delete y.wartet; if (teilen) y.offen = (y.offen || 0) + 1 + Date.now() % 1e6; })) return true;
+    if (D?.id === id) { Object.assign(D, p, { ortTeilen: teilen }); delete D.genau; halte(); }
+    const o = lies('geldorte', {}); delete o[id]; merke('geldorte', o); if (teilen) abgleich(); return true;
+  }
   function zeichneKasse() {
     const g = aktiv(); if (!g) return anfang();
     if (!D || D.id || D.quelle || D.g !== g.id || !D.betrag) entwurf(g);
@@ -119,6 +137,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     }).join('');
     return `${ids().length > 1 ? `<select id="gWahl" aria-label="Gruppe">${ids().map(id => `<option value="${id}" ${id === g.id ? 'selected' : ''}>${esc(lade(id).name)}</option>`).join('')}</select>` : ''}
     <section class="karte" style="margin-top:8px"><div class="mut">${esc(g.name)}</div><div class="gross">${ich ? (ich > 0 ? 'Du bekommst ' : 'Du schuldest ') + eur(Math.abs(ich)) : 'Alles ausgeglichen'}</div><div data-stand role="status" class="mut"></div><div class="zeile" style="margin-bottom:0"><button data-geh="vAbrechnung">Abrechnung</button><button data-geh="vGruppe">Gruppe</button></div><div class="zeile" style="margin-bottom:0"><button data-geh="vWechsel">Geldwechsel</button></div></section>
+    ${alteOrte(g).length ? `<section class="karte"><b>Orte für die Gruppe freigeben?</b><p class="mut">${alteOrte(g).length === 1 ? 'Eine Zahlung von dir hat einen Ort, den' : alteOrte(g).length + ' Zahlungen von dir haben einen Ort, den'} bisher nur du siehst. Nach dem Freigeben sehen ihn alle auf der Karte.</p><div class="zeile" style="margin-bottom:0"><button data-k="orteNein">Für mich behalten</button><button class="haupt" data-k="orteJa">Freigeben</button></div></section>` : ''}
     ${kandidaten().length ? '<div class="zeile"><button data-geh="vUebernahme">' + `Aus der Reisekasse übernehmen (${kandidaten().length})</button></div>` : ''}
     ${o || `<p class="mut">Noch nichts eingetragen. ${personen(g).length < 2 ? 'Lade unter „Gruppe“ zuerst die anderen ein.' : ''}</p>`}`;
   }
@@ -128,7 +147,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   const halte = () => merke('buchung', D);
   function entwurf(g, o = {}) {
     const d = new Date(), P = frisch();
-    D = { g: g.id, id: null, betrag: '', waehrung: lies('kassenwaehrung', '') === 'EUR' ? 'EUR' : stadt().waehrung.code, kurs: '', kat: '', notiz: '', zahler: g.ich, fuer: personen(g).map(p => p.id), tag: tagVon(d), zeit: zeitVon(d), privat: false, ortTeilen: false, lat: null, lon: null, ...P, hier: true, seit: Date.now(), fotos: [], ...o }; halte();
+    D = { g: g.id, id: null, betrag: '', waehrung: lies('kassenwaehrung', '') === 'EUR' ? 'EUR' : stadt().waehrung.code, kurs: '', kat: '', notiz: '', zahler: g.ich, fuer: personen(g).map(p => p.id), tag: tagVon(d), zeit: zeitVon(d), privat: false, ortTeilen: true, lat: null, lon: null, ...P, hier: true, seit: Date.now(), fotos: [], ...o }; halte();
   }
   /* Ort der Zahlung. Nur ein Standort, der seit dem Öffnen der App gemessen wurde: Der letzte von vorhin wäre oft falsch. */
   let ortZeit = 0, wartet = true;
@@ -147,9 +166,10 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) ortZeit = 0; });
   const gesperrt = () => /freigegeben|keinen Standort/.test(ortFehler()) ? 'Ohne Ort: Der Standort ist für diese Seite nicht erlaubt. In den Browser-Einstellungen erlauben, dann die App neu öffnen.' : '';
+  const g0 = () => D && lade(D.g);
   function ortInfo() {
-    const x = $('bOrt'); if (!x || !D) return; const da = lies('geldorte', {})[D.id], teil = D.ortTeilen && !D.privat ? ', die Gruppe sieht ihn' : ', nur für dich sichtbar';
-    x.className = 'mut'; x.innerHTML = D.id || D.quelle ? (da ? '📍 Ort von dir gesetzt' : D.lat != null ? '📍 Ort gespeichert' + teil : 'Ohne Ort') + (D.id ? ` <button type="button" data-k="karte">${da || D.lat != null ? 'Auf der Karte' : 'Ort setzen'}</button>` : '')
+    const x = $('bOrt'); if (!x || !D) return; const da = lies('geldorte', {})[D.id], teil = da && (!D.id || g0()?.eintraege[D.id]?.autor !== g0()?.ich) ? ', nur für dich' : D.ortTeilen && !D.privat ? ', die Gruppe sieht ihn' : ', nur für dich sichtbar';
+    x.className = 'mut'; x.innerHTML = D.id || D.quelle ? (da ? '📍 Ort von dir gesetzt' + teil : D.lat != null ? '📍 Ort gespeichert' + teil : 'Ohne Ort') + (D.id ? ` <button type="button" data-k="karte">${da || D.lat != null ? 'Auf der Karte' : 'Ort setzen'}</button>` : '')
       : D.tag !== tagVon(new Date()) ? 'Anderer Tag: wird ohne Ort gesichert. Danach kannst du ihn auf der Karte setzen.' : D.lat != null ? `📍 Ort erfasst, auf ${D.genau} m genau${teil}` : gesperrt() ? esc(gesperrt()) : '📍 Suche Standort. Du kannst schon sichern, er wird nachgetragen.';
   }
   /* Fotos: nur auf diesem Handy, sie werden nie gesendet */
@@ -251,7 +271,7 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     <h2>Wer trägt wie viel?</h2><p class="mut">${anteilText(g)}</p><div class="zeile"><button data-geh="vAnteile">Anteile festlegen</button></div>
     <h2>Sichern</h2>${sicherText()}<div class="zeile"><button data-k="alles">Alles sichern</button></div><p class="mut">Eine Datei mit Kasse, Fotos, Orten und Notizen. Zurückholen unter „Orte“, „Einlesen“. Sie enthält deinen Gruppencode und Privates, gib sie nicht weiter.</p>
     <div class="zeile"><button data-k="csv">Als Tabelle speichern (CSV)</button></div><p class="mut">Öffnet sich in Google Tabellen oder Excel. Nur zum Ansehen, ohne Fotos.</p>
-    <details><summary>So funktioniert die Kasse</summary><ul class="mut" style="padding-left:20px"><li>Trage jede Ausgabe nur einmal ein: der, der bezahlt hat, oder jemand für ihn.</li><li>Der Betrag wird auf alle unter „Für“ verteilt: gleichmäßig oder nach den Anteilen, die ihr unter „Wer trägt wie viel?“ festlegt.</li><li>Ohne Netz geht alles weiter. Gesendet wird, sobald die App mit Netz offen ist.</li><li>Ändern und löschen kann nur, wer eingetragen hat.</li><li>Der Kurs steht fest im Eintrag. So rechnen alle Handys gleich.</li><li>„Ort mit der Gruppe teilen“ ist aus, bis du es einschaltest.</li><li>„Als bezahlt eintragen“ überweist kein Geld. Es hält nur fest, dass jemand gezahlt hat.</li></ul></details>
+    <details><summary>So funktioniert die Kasse</summary><ul class="mut" style="padding-left:20px"><li>Trage jede Ausgabe nur einmal ein: der, der bezahlt hat, oder jemand für ihn.</li><li>Der Betrag wird auf alle unter „Für“ verteilt: gleichmäßig oder nach den Anteilen, die ihr unter „Wer trägt wie viel?“ festlegt.</li><li>Ohne Netz geht alles weiter. Gesendet wird, sobald die App mit Netz offen ist.</li><li>Ändern und löschen kann nur, wer eingetragen hat.</li><li>Der Kurs steht fest im Eintrag. So rechnen alle Handys gleich.</li><li>Den Ort einer Gruppenausgabe sehen alle auf der Karte. Mit „Ort teilen“ schaltest du das für eine Ausgabe aus. „Nur für mich“ sieht niemand sonst.</li><li>„Als bezahlt eintragen“ überweist kein Geld. Es hält nur fest, dass jemand gezahlt hat.</li></ul></details>
     <h2>Gruppen</h2><div class="zeile"><button data-k="weitere">Weitere Gruppe</button><button data-k="verlassen">Verlassen</button></div>${g.gruender ? '<div class="zeile"><button data-k="loeschen">Gruppe für alle löschen</button></div>' : ''}`;
   }
   const nameOk = t => (t || '').trim().replace(/\s+/g, ' ').slice(0, 40);
@@ -342,14 +362,14 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
     <div class="bWer"><span>Für</span><div class="chips">${U.privat ? '' : `<button data-k="uAlle" aria-pressed="${P.every(p => U.fuer.includes(p.id))}">Alle</button>${P.map(p => chip('uf', p, U.fuer.includes(p.id))).join('')}`}<button data-k="uPrivat" aria-pressed="${U.privat}">Nur für mich</button></div></div>
     <button class="haupt" style="width:100%;margin-top:8px" data-k="uebernehmen" ${w.length && !allein ? '' : 'disabled'}>${w.length ? `${w.length} ${w.length === 1 ? 'Ausgabe' : 'Ausgaben'}, ${eur(summe)} übernehmen` : 'Nichts ausgewählt'}</button></div>
     ${allein ? '<p class="warn">Du bist noch allein in der Gruppe. Dann würde alles nur für dich zählen. Trage zuerst die anderen mit Namen ein. Beim Beitreten tippen sie ihren Namen an.</p><div class="zeile"><button data-geh="vGruppe">Personen eintragen</button></div>' : ''}
-    <p class="mut">${U.privat ? 'Diese Ausgaben bleiben nur auf diesem Handy.' : 'Alle in der Gruppe sehen Betrag, Notiz und Datum der gewählten Ausgaben. Der Ort wird nicht geteilt.'} In der Reisekasse bleibt alles unverändert.</p>${U.doppelt.size ? `<p class="warn">${U.doppelt.size} ${U.doppelt.size === 1 ? 'Ausgabe steht' : 'Ausgaben stehen'} vermutlich schon in der Kasse (gleicher Tag und Betrag) und ${U.doppelt.size === 1 ? 'ist' : 'sind'} deshalb abgewählt.</p>` : ''}${L.some(a => !(kursFuer(a) > 0)) ? '<p class="warn">Ausgaben ohne Kurs fehlen. Trage unter „Hilfe“, „Einstellungen“ einen Wechselkurs ein, dann gehen auch sie.</p>' : ''}${zurueck}
+    <p class="mut">${U.privat ? 'Diese Ausgaben bleiben nur auf diesem Handy.' : 'Alle in der Gruppe sehen Betrag, Notiz, Datum und Ort der gewählten Ausgaben.'} In der Reisekasse bleibt alles unverändert.</p>${U.doppelt.size ? `<p class="warn">${U.doppelt.size} ${U.doppelt.size === 1 ? 'Ausgabe steht' : 'Ausgaben stehen'} vermutlich schon in der Kasse (gleicher Tag und Betrag) und ${U.doppelt.size === 1 ? 'ist' : 'sind'} deshalb abgewählt.</p>` : ''}${L.some(a => !(kursFuer(a) > 0)) ? '<p class="warn">Ausgaben ohne Kurs fehlen. Trage unter „Hilfe“, „Einstellungen“ einen Wechselkurs ein, dann gehen auch sie.</p>' : ''}${zurueck}
     <details><summary>Einzelne abwählen</summary><div class="zeile"><button data-k="uWahl">${w.length ? 'Keine auswählen' : 'Alle auswählen'}</button></div>${zeilen}</details>`;
   }
   function uebernehmen() {
     const g = aktiv(), l = gewaehlt(), neu = {};
     for (const a of l) {
       const id = /^[a-z0-9]{4,36}$/.test(a.id) ? 'rk' + a.id : R.kennung(), alt = g.eintraege[id];
-      neu[id] = { id, typ: 'ausgabe', betrag: Math.round(a.betrag * 100), waehrung: a.waehrung, kurs: kursFuer(a), kat: a.art.slice(0, 40), notiz: a.notiz.slice(0, 200), zahler: U.privat ? g.ich : U.zahler, fuer: U.privat ? [g.ich] : [...U.fuer], tag: a.tag, zeit: a.zeit.slice(0, 5), lat: a.lat, lon: a.lon, ortTeilen: false, privat: U.privat, autor: g.ich, weg: false, offen: (alt?.offen || 0) + 1 + Date.now() % 1e6, quelle: a.id };
+      neu[id] = { id, typ: 'ausgabe', betrag: Math.round(a.betrag * 100), waehrung: a.waehrung, kurs: kursFuer(a), kat: a.art.slice(0, 40), notiz: a.notiz.slice(0, 200), zahler: U.privat ? g.ich : U.zahler, fuer: U.privat ? [g.ich] : [...U.fuer], tag: a.tag, zeit: a.zeit.slice(0, 5), lat: a.lat, lon: a.lon, ortTeilen: !U.privat && a.lat != null, privat: U.privat, autor: g.ich, weg: false, offen: (alt?.offen || 0) + 1 + Date.now() % 1e6, quelle: a.id };
     }
     if (!aendere(g.id, x => Object.assign(x.eintraege, neu))) return; // alles oder nichts
     letzte = Object.keys(neu); toast(`${l.length} ${l.length === 1 ? 'Ausgabe' : 'Ausgaben'} übernommen`); neuGezeichnet(); zeichne('vUebernahme', true); scrollTo(0, 0); abgleich();
@@ -484,7 +504,9 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
       toast('Rückzahlung eingetragen'); return zeichne('vAbrechnung');
     }
     if (k === 'waehrung') { D.waehrung = D.waehrung === 'EUR' ? stadt().waehrung.code : 'EUR'; D.kurs = ''; return anders(); }
-    if (k === 'privat') { D.privat = !D.privat; return anders(); }
+    if (k === 'privat') { D.privat = !D.privat; if (!D.privat) D.ortTeilen = true; return anders(); }
+    if (k === 'orteJa') return gibFrei(g);
+    if (k === 'orteNein') { fertigOrte(alteOrte(g).map(e => e.id)); return auffrischen(); }
     if (k === 'ort') { D.ortTeilen = !D.ortTeilen; return anders(); }
     if (k === 'mehr') { mehr = !mehr; return buchungTeile(); }
     if (k === 'alle') { D.fuer = personen(lade(D.g)).map(p => p.id); return anders(); }
@@ -531,8 +553,9 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   return {
     zeichne, titel: v => TITEL[v] || '', schnell: () => { tippen = true; geh('vKasse'); },
     einladung: t => { wartend = R.codeAus(t); if (!wartend) return false; if (ids().includes(wartend)) { merke('gruppe', wartend); wartend = ''; } else if (ids().length) { geh('vGruppe'); neuDabei = true; $('vGruppe').innerHTML = anfang(true); return true; } geh('vKasse'); return true; },
-    /* Für die Karte: privat ganz, sonst nur der eigene Anteil */
-    ausgaben: () => ids().flatMap(id => { const g = lade(id), V = R.verteile(liste(g), regeln(g)); return liste(g).filter(e => !e.weg && e.typ === 'ausgabe' && V.get(e.id).get(g.ich)).map(e => ({ id: e.id, tag: e.tag, zeit: e.zeit, betrag: Math.round(e.betrag * V.get(e.id).get(g.ich) / R.cent(e)) / 100, waehrung: e.waehrung, kurs: e.kurs, art: e.kat, notiz: e.notiz, lat: e.lat, lon: e.lon, korrigiert: false, genau: e.genau ?? null, euro: V.get(e.id).get(g.ich) / 100, teil: e.privat ? '' : `Dein Anteil von ${original(e)}, gezahlt von ${nameIn(g)(e.zahler)}` })); }),
+    setzeOrt,
+    /* Für die Karte: jede Zahlung mit vollem Betrag. meins ist der eigene Anteil in Euro. */
+    ausgaben: () => ids().flatMap(id => { const g = lade(id), V = R.verteile(liste(g), regeln(g)); return liste(g).filter(e => !e.weg && e.typ === 'ausgabe').map(e => ({ id: e.id, tag: e.tag, zeit: e.zeit, betrag: e.betrag / 100, waehrung: e.waehrung, kurs: e.kurs, art: e.kat, notiz: e.notiz, lat: e.lat, lon: e.lon, korrigiert: false, genau: e.genau ?? null, euro: R.cent(e) / 100, meins: (V.get(e.id).get(g.ich) || 0) / 100, teil: e.privat ? 'Nur für dich' : `Gezahlt von ${nameIn(g)(e.zahler)} für ${e.fuer.length > 1 && personen(g).every(p => e.fuer.includes(p.id)) ? 'alle' : e.fuer.map(nameIn(g)).join(', ')}. ${V.get(e.id).get(g.ich) ? 'Dein Anteil ' + eur(V.get(e.id).get(g.ich)) : 'Ohne Anteil von dir'}`, sicht: e.privat || e.lat == null ? '' : e.ortTeilen ? ' Die Gruppe sieht ihn.' : ' Nur du siehst ihn.' })); }),
     uebernommen, standort, packe, vorschau, uebernimm, sicherText, gesichert, leer: () => !ids().length,
   };
 }
