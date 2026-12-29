@@ -2,7 +2,7 @@ import * as M from './marken.js';
 import * as G from './kasse.js';
 import { kassenbuch } from './kassenbuch.js';
 import firebase from './firebase-config.js';
-import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, uhr, netz, ort, routen } from './route.js';
+import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, etappen, uhr, netz, ort, routen } from './route.js';
 import { hilfe } from './hilfe.js';
 import * as Z from './notizen.js';
 
@@ -205,13 +205,20 @@ function rechne() {
   wahl = Math.max(0, liste.findIndex(r => r.linien.join() === gewaehlt));
   zeichneRoute(); $('varianten').scrollLeft = 0;
 }
+const googleOrt = o => hatOrt(o) && !o.key?.startsWith('ziel:') ? o.lat + ',' + o.lon : o.name + ', ' + stadt.name;
+/* Ab dem eigenen Standort bleibt der Start leer, dann nimmt Google die Position des Handys und die App gibt sie nicht weiter */
+function ganzeStrecke() {
+  const r = liste[wahl], ab = start ? 0 : schritt; if (!r || !r.schritte.slice(ab).some(s => s.art !== 'fuss')) return '';
+  const p = etappen(stadt, r, ab), ziel = r.schritte.at(-1).nach;
+  return 'https://www.google.com/maps/dir/?api=1&travelmode=walking' + (start ? '&origin=' + encodeURIComponent(googleOrt(start)) : '') + '&destination=' + encodeURIComponent(googleOrt(ziel)) + (p.length ? '&waypoints=' + encodeURIComponent(p.map(x => x.join(',')).join('|')) : '');
+}
 function zeichneRoute() {
   const w = abfahrt(), r = liste[wahl], box = $('route');
   $('zeit').value = hhmm(w.min); $('tag').value = w.tag;
   $('startWahl').textContent = 'Start: ' + (start ? start.name : pos && !weitWeg() ? 'Mein Standort' : 'bitte wählen');
   $('aufKarte').disabled = !r; zeichneVarianten();
   $('teilen').disabled = !r;
-  $('maps').parentElement.classList.toggle('hide', !r);
+  $('maps').parentElement.classList.toggle('hide', !r); $('ganz').classList.toggle('hide', !r);
   if (!r) {
     box.innerHTML = `<div class="karte"><strong>${start || (pos && !weitWeg()) ? 'Keine Verbindung gefunden' : 'Von wo startest du?'}</strong><p class="mut">${start || (pos && !weitWeg()) ? 'Im gespeicherten Netz gibt es dafür keinen Weg.' : weitWeg() ? `Du bist nicht in ${esc(stadt.name)}. Wähle einen Start zum Planen.` : 'Dein Standort ist noch nicht da. Du kannst auch eine Station wählen.'}</p><div class="zeile"><button data-start>Start wählen</button></div></div>`; return;
   }
@@ -235,7 +242,8 @@ function zeichneRoute() {
   const bahnSpaet = r.schritte.some(s => s.verkehr === 'bahn') && (w.min >= 1380 || w.min < 360);
   h += `<p class="mut">${bahnSpaet ? 'Letzte oder erste Bahn an der Station prüfen. ' : ''}Zeiten geschätzt, kein Live-Fahrplan. Preise Stand ${new Date(stadt.stand).toLocaleDateString('de-DE')}.${w.tag === 'holiday' ? ' Heute ist Feiertag, Boote können anders fahren.' : ''}</p>`;
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
-  const f = r.schritte.slice(schritt).find(s => s.art === 'fuss'), z = f && (hatOrt(f.nach) && !f.nach.key?.startsWith('ziel:') ? f.nach.lat + ',' + f.nach.lon : f.nach.name + ', ' + stadt.name);
+  const f = r.schritte.slice(schritt).find(s => s.art === 'fuss'), z = f && googleOrt(f.nach), ganz = ganzeStrecke();
+  $('ganz').classList.toggle('hide', !ganz); if (ganz) $('ganz').querySelector('a').href = ganz;
   $('maps').parentElement.classList.toggle('hide', !f);
   if (f) $('maps').href = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + encodeURIComponent(z);
 }
@@ -266,7 +274,7 @@ $('varianten').onclick = e => { const b = e.target.closest('button'); if (!b) re
 const wasserwege = () => Object.fromEntries(Object.entries(grund?.boote || {}).map(([k, d]) => { const l = []; for (let i = 0, a = 0, b = 0; i < d.length; i += 2) l.push([(a += d[i]) / 1e5, (b += d[i + 1]) / 1e5]); return [k, l]; }));
 function zeigeRoute() {
   const x = $('kHalt').querySelector('.wege')?.scrollLeft || 0; routeAn = true; punkt = null; ebenen();
-  blatt(`<b>${esc(ziel.name)}</b>${schritt ? '<p class="mut">Du bist schon unterwegs. Andere Wege findest du bei den Schritten.</p>' : `<div class="wege">${routenWahl()}</div>`}<div class="zeile"><button data-detail>Schritte anzeigen</button></div>`, 'route');
+  blatt(`<b>${esc(ziel.name)}</b>${schritt ? '<p class="mut">Du bist schon unterwegs. Andere Wege findest du bei den Schritten.</p>' : `<div class="wege">${routenWahl()}</div>`}<div class="zeile"><button data-detail>Schritte</button>${ganzeStrecke() ? `<a class="haupt zweit" href="${esc(ganzeStrecke())}" target="_blank" rel="noopener">Google Maps</a>` : ''}</div>`, 'route');
   const w = $('kHalt').querySelector('.wege'); if (w) w.scrollLeft = x;
   const p = verlauf(stadt, liste[wahl], wasserwege()).flatMap(s => s.l).map(([lat, lon]) => xy({ lat, lon })); if (!p.length) return male();
   const [x0, x1, y0, y1] = [Math.min(...p.map(q => q[0])), Math.max(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[1]))];

@@ -51,6 +51,24 @@ export function verlauf(stadt, r, wasserwege = {}) {
   }).filter(Boolean);
 }
 
+/** Zwischenpunkte für die ganze Strecke in Google Maps: Ein- und Ausstiege ab Schritt `ab`, dazu je ein Halt in großen Bögen.
+    Google nimmt im Handy-Browser nur 3 Zwischenpunkte an, sonst 9 (developers.google.com/maps/documentation/urls). Bögen füllen deshalb nur bis 3 auf. */
+export function etappen(stadt, r, ab = 0) {
+  const fahrten = r.schritte.slice(ab).filter(s => s.art !== 'fuss'), l = [], bogen = [], ziel = r.schritte.at(-1).nach;
+  fahrten.forEach((s, i) => {
+    if (s.art === 'fahrt' && !(ab && i === 0 && r.schritte[ab] === s)) l.push({ o: s.von, n: i });
+    const [a, b] = [s.von, s.nach]; let best = null;
+    if (s.art === 'fahrt' && hatOrt(a) && hatOrt(b)) for (const h of s.ids.slice(1, -1).map(id => stadt.halte[id]).filter(hatOrt)) { const m = meter(a, h) + meter(h, b) - meter(a, b); if (m > 300 && (!best || m > best.m)) best = { o: h, m, n: i + .5 }; }
+    if (best) bogen.push(best);
+    l.push({ o: s.nach, n: i + .9 });
+  });
+  const p = []; let vor = ab ? null : r.von;
+  for (const x of l) if (hatOrt(x.o)) { if (!(hatOrt(vor) && meter(vor, x.o) < 250)) p.push(x); vor = x.o; }
+  while (p.length && hatOrt(ziel) && meter(p.at(-1).o, ziel) < 150) p.pop();
+  for (const b of bogen.sort((x, y) => y.m - x.m)) if (p.length < 3) p.push(b);
+  return p.sort((x, y) => x.n - y.n).slice(0, 9).map(x => [+x.o.lat.toFixed(5), +x.o.lon.toFixed(5)]);
+}
+
 /** Der befahrene Teil des Flusses, vom ersten bis zum letzten Anleger, als [lat, lon]-Punkte für die Karte. */
 export function bootsweg(stadt) {
   const l = stadt.fluss || [], c = Math.cos(rad(stadt.mitte[0])), da = new Set(stadt.fahrten.flatMap(f => f.halte)), orte = [];

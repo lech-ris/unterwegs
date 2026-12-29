@@ -1,10 +1,10 @@
 {
- "am": "2026-12-29T06:05Z",
+ "am": "2026-12-29T06:29Z",
  "dateien": {
-  "./": "8d1c8278c769f95e",
+  "./": "bb542e897056f4ea",
   "app.css": "95c4de3a5b218313",
-  "app.js": "2337b21d027a8241",
-  "route.js": "a25a10bbfbcce37a",
+  "app.js": "02bfb1f0fe922043",
+  "route.js": "94ee1373336f15d4",
   "marken.js": "804fd033bd60d292",
   "kasse.js": "cc0b7ba93838a324",
   "kassenbuch.js": "ef8a02a73e651d82",

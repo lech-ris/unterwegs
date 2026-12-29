@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, fahrtGrad } from '../route.js';
+import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, fahrtGrad, etappen } from '../route.js';
 
 const st = JSON.parse(fs.readFileSync(new URL('../staedte/bangkok.json', import.meta.url)));
 const n = netz(st), tags = { tag: 'weekday', min: 660 };
@@ -121,4 +121,13 @@ test('Himmelsrichtung gilt ab dem Halt, nicht zur Endstation', () => {
 test('"über Tao Poon" steht nur, wenn der Zug dort noch durchkommt', () => {
   const l = (a, b) => r({ ...st.halte[a], id: undefined }, b, mittag).flatMap(x => x.schritte).filter(s => s.linie === 'mrt_blau').map(s => [s.von.name, s.richtung]);
   for (const [von, t] of l('b_krungthonbr', 'ziel:chinatown')) assert.equal(t.includes('über'), von !== 'Sirindhorn', von + ' ' + t);
+});
+test('Etappen für Google: Umstiege in Reihenfolge, höchstens 9, bei einer Fahrt höchstens 3', () => {
+  for (const a of ['b_krungthonbr', 'r_siam', 'b_wanglang']) for (const z of st.ziele) for (const x of r({ lat: st.halte[a].lat, lon: st.halte[a].lon }, 'ziel:' + z.id, mittag)) {
+    const p = etappen(st, x), f = x.schritte.filter(s => s.art === 'fahrt'); assert.ok(p.length <= 9); if (f.length < 2) assert.ok(p.length <= 3);
+    assert.ok(p.flat().every(Number.isFinite));
+  }
+  const g = r({ lat: st.halte.b_krungthonbr.lat, lon: st.halte.b_krungthonbr.lon }, 'ziel:chinatown', mittag).find(x => x.linien[0] === 'yellow'), p = etappen(st, g);
+  assert.equal(p.length, 2); assert.ok(p[0][0] > p[1][0]); // Bogen am Fluss, dann Ausstieg; der Einstieg ist der eigene Standort
+  assert.deepEqual(p[1], [+st.halte.b_ratchawong.lat.toFixed(5), +st.halte.b_ratchawong.lon.toFixed(5)]);
 });
