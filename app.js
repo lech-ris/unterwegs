@@ -125,10 +125,11 @@ function zeichneStart() { zeichneHier(); zeichneZiele(); zeichneNahe(); }
 /* Tafel am Anleger: was jetzt fährt, zuerst. Der Rest in einer Zeile. */
 function bootsTafel(id) {
   const l = abfahrten(N, id, uhr(stadt)), name = x => stadt.linien[x.linie].name, da = l.filter(x => x.stand === 'jetzt' || x.stand === 'unklar'), spaet = {};
-  for (const x of l.filter(x => x.stand === 'spaeter').sort((a, b) => a.ab - b.ab)) spaet[name(x)] ??= x.ab;
+  for (const x of l.filter(x => x.stand === 'spaeter').sort((a, b) => a.ab - b.ab)) spaet[name(x) + (da.some(y => y.linie === x.linie) ? ' Richtung ' + stadt.halte[x.bis].name : '')] ??= x.ab;
   return (da.map(x => { const t = stadt.linien[x.linie], z = stadt.halte[x.bis]; return `<div class="neben abfahrt"><span><i class="punkt" style="background:${t.farbe}"></i>${esc(t.name)}<br><b>Richtung ${esc(z.name)}</b></span><span class="mut r">${tarifText(stadt.tarife[t.tarif])}<br>${x.stand === 'unklar' ? 'Zeiten unklar' : `alle ca. ${x.takt} Min.`}</span></div>`; }).join('') || '<p class="mut">Gerade fährt hier laut Plan kein Boot.</p>')
     + (Object.keys(spaet).length ? `<p class="mut">Später: ${Object.entries(spaet).slice(0, 3).map(([n, ab]) => `${esc(n)} ab ca. ${hhmm(ab)}`).join(', ')}</p>` : '');
 }
+let booteAuf = false; // startet zugeklappt, bleibt offen, bis man zutippt oder die App neu öffnet
 function zeichneHier() {
   if (!stadt || ansicht !== 'vStart') return;
   const box = $('hier');
@@ -137,9 +138,12 @@ function zeichneHier() {
   const L = nahe(stadt, pos, 12, 8000).filter(x => !x.drueben), n = pos.wasser ? L.find(x => x.h.art === 'boot') : L[0], steg = L.find(x => x.h.art === 'boot' && x.m <= (pos.wasser ? 3000 : 250)), alt = (Date.now() - pos.t) / 1000;
   const stand = alt < 20 ? 'gerade eben' : alt < 90 ? 'vor 1 Min.' : `vor ${Math.round(alt / 60)} Min.`;
   box.innerHTML = `<div class="neben"><div><div class="mut">Du bist hier (± ${m(pos.acc)}, ${stand})</div>${n ? `<strong>${esc(n.h.name)}</strong><div class="mut">${pos.wasser ? 'Du bist auf dem Fluss. Nächster Anleger' : n.h.art === 'boot' ? 'Bootsanleger' : 'Bahnstation'}, ${m(n.m)} Luftlinie</div>` : '<strong>Kein Halt in der Nähe</strong>'}</div>${n ? pfeil(peilung(pos, n.h)) : ''}</div>${pos.acc > 200 ? '<div class="warn">Standort ist noch ungenau.</div>' : ''}`;
-  if (steg) box.innerHTML += `<div class="boote"><b>Boote ab ${esc(steg.h.name)}</b>${bootsTafel(steg.id)}</div>`;
+  if (steg) {
+    const z = abfahrten(N, steg.id, uhr(stadt)).filter(x => x.stand === 'jetzt' || x.stand === 'unklar').length;
+    box.innerHTML += `<div class="boote"><button data-boote aria-expanded="${booteAuf}"><span><b>Boote ab ${esc(steg.h.name)}</b><span class="mut">${z ? z + (z === 1 ? ' Verbindung fährt gerade' : ' Verbindungen fahren gerade') : 'gerade keine Abfahrt'}</span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${booteAuf ? bootsTafel(steg.id) : ''}</div>`;
+  }
 }
-$('hier').onclick = e => { if (e.target.closest('[data-gps]')) { gpsAus(); gpsFehler = ''; gpsAn(); zeichneHier(); } };
+$('hier').onclick = e => { if (e.target.closest('[data-boote]')) { booteAuf = !booteAuf; return zeichneHier(); } if (e.target.closest('[data-gps]')) { gpsAus(); gpsFehler = ''; gpsAn(); zeichneHier(); } };
 function zeichneZiele() {
   const eigene = lies(sk('oft'), {}), oft = Object.entries(eigene).filter(([k, v]) => v > 1 && ort(stadt, k)).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   const l = [...new Set([...oft, ...stadt.schnellziele])].slice(0, 8); // mit Hotel 3 x 3
