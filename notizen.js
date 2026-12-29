@@ -36,11 +36,13 @@ export function notizen({ $, esc, lies, merke, geh, teile, sicher, glatt, sicher
     },
     vNotiz() {
       const n = offen; if (!n) return;
-      $('vNotiz').innerHTML = `<div class="chips">${Object.entries(ARTEN).map(([k, t]) => `<button data-art="${k}" aria-pressed="${n.art === k}">${t}</button>`).join('')}</div>
-      <label for="nTitel">Titel</label><input id="nTitel" value="${esc(n.titel)}" maxlength="120" enterkeyhint="next" style="font-weight:600">
-      <label for="nText">Text</label><textarea id="nText" rows="9" maxlength="20000">${esc(n.text)}</textarea>
-      <p class="mut">Vom ${datum(n.am)}. Wird automatisch gespeichert, nur auf diesem Handy.</p>
-      <div class="zeile"><button data-teilen>Teilen</button><button data-weg>Löschen</button><button data-fertig class="haupt">Fertig</button></div>`;
+      // Alles zum Antippen steht oben und bleibt beim Scrollen stehen, die Tastatur verdeckt den unteren Teil
+      $('vNotiz').innerHTML = `<div id="nKopf" class="zeile"><button data-fertig class="haupt">Sichern</button><button data-teilen>Teilen</button><button data-weg>Löschen</button></div>
+      <input id="nTitel" aria-label="Titel" placeholder="Titel" value="${esc(n.titel)}" maxlength="120" enterkeyhint="next" style="font-weight:600;margin-bottom:8px">
+      <textarea id="nText" aria-label="Text" placeholder="Text" rows="6" maxlength="20000">${esc(n.text)}</textarea>
+      <div class="chips">${Object.entries(ARTEN).map(([k, t]) => `<button data-art="${k}" aria-pressed="${n.art === k}">${t}</button>`).join('')}</div>
+      <p class="mut">Vom ${datum(n.am)}. Jede Eingabe wird sofort gespeichert, nur auf diesem Handy.</p>`;
+      $('nTitel').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('nText').focus(); } };
       $('nTitel').oninput = e => { n.titel = e.target.value; halte(); };
       $('nText').oninput = e => { n.text = e.target.value; halte(); };
     }
