@@ -2,7 +2,7 @@ import * as M from './marken.js';
 import * as G from './kasse.js';
 import { kassenbuch } from './kassenbuch.js';
 import firebase from './firebase-config.js';
-import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, etappen, uhr, netz, ort, routen } from './route.js';
+import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, etappen, nummer, uhr, netz, ort, routen } from './route.js';
 import { hilfe } from './hilfe.js';
 import * as Z from './notizen.js';
 import { bild as belegBild } from './belege.js';
@@ -31,6 +31,7 @@ function geld(p, n = 1) {
 }
 const euro = b => { const k = lies('kurs:' + stadt.waehrung.code, null); return k && b ? ' · ' + (b / k.rate).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €' : ''; };
 const farben = h => [...new Set(Object.values(stadt.linien).filter(l => l.art === 'bahn' && l.halte.some(x => x[0] === h.id)).map(l => l.farbe))];
+const nr = (h, linie) => { const t = nummer(stadt, h, linie); return t ? ` <span class="nr">${esc(t)}</span>` : ''; };
 const haltName = h => (h.art === 'boot' ? 'Anleger ' : h.art === 'bahn' ? 'Station ' : '') + h.name;
 const himmel = g => ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'][Math.round(g / 45) % 8];
 const nachH = g => g == null ? '' : 'nach ' + himmel(g), gross = t => t && t[0].toUpperCase() + t.slice(1);
@@ -141,7 +142,7 @@ function zeichneHier() {
   const L = nahe(stadt, pos, 12, 8000).filter(x => !x.drueben), n = pos.wasser ? L.find(x => x.h.art === 'boot') : L[0], steg = L.find(x => x.h.art === 'boot' && x.m <= (pos.wasser ? 3000 : 250)), alt = (Date.now() - pos.t) / 1000;
   const stand = alt < 20 ? 'gerade eben' : alt < 90 ? 'vor 1 Min.' : `vor ${Math.round(alt / 60)} Min.`;
   // Am Anleger klappt ein Tipp auf den Standort die Boote auf, zugeklappt verrät das nur der kleine Pfeil
-  const wo = `<span class="mut">Du bist hier (± ${m(pos.acc)}, ${stand})</span>${n ? `<strong>${esc(n.h.name)}</strong><span class="mut">${pos.wasser ? 'Du bist auf dem Fluss. Nächster Anleger' : n.h.art === 'boot' ? 'Bootsanleger' : 'Bahnstation'}, ${m(n.m)}${steg ? '' : ' Luftlinie'}${steg ? ' <span class="auf">Boote <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>' : ''}</span>` : '<strong>Kein Halt in der Nähe</strong>'}`;
+  const wo = `<span class="mut">Du bist hier (± ${m(pos.acc)}, ${stand})</span>${n ? `<strong>${esc(n.h.name)}${nr(n.h)}</strong><span class="mut">${pos.wasser ? 'Du bist auf dem Fluss. Nächster Anleger' : n.h.art === 'boot' ? 'Bootsanleger' : 'Bahnstation'}, ${m(n.m)}${steg ? '' : ' Luftlinie'}${steg ? ' <span class="auf">Boote <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>' : ''}</span>` : '<strong>Kein Halt in der Nähe</strong>'}`;
   box.innerHTML = `<div class="neben">${steg ? `<button class="wo" data-boote aria-expanded="${booteAuf}">${wo}</button>` : `<div class="wo">${wo}</div>`}${n ? pfeil(peilung(pos, n.h)) : ''}</div>${pos.acc > 200 ? '<div class="warn">Standort ist noch ungenau.</div>' : ''}${steg && booteAuf ? `<div class="boote">${steg.id === n.id ? '' : `<b>Boote ab ${esc(steg.h.name)}, ${m(steg.m)}</b>`}${bootsTafel(steg.id)}</div>` : ''}`;
 }
 $('hier').onclick = e => { if (e.target.closest('[data-boote]')) { booteAuf = !booteAuf; return zeichneHier(); } if (e.target.closest('[data-gps]')) { gpsAus(); gpsFehler = ''; gpsAn(); zeichneHier(); } };
@@ -154,7 +155,7 @@ function zeichneZiele() {
 }
 function zeichneNahe() {
   const l = pos && !weitWeg() ? nahe(stadt, pos, 6, 5000) : [];
-  $('nahe').innerHTML = l.map(x => `<button class="liste" data-halt="${x.id}"><span><b>${farben({ id: x.id }).map(f => `<i class="punkt" style="background:${f}"></i>`).join('')}${esc(x.h.name)}</b><span class="mut">${x.h.art === 'boot' ? 'Boot' : 'Bahn'}${x.drueben ? ', anderes Flussufer' : ''}</span></span><span class="mut r">${m(x.m)}<br>${nachH(peilung(pos, x.h))}</span></button>`).join('') || '<p class="mut">Erscheint, sobald dein Standort da ist.</p>';
+  $('nahe').innerHTML = l.map(x => `<button class="liste" data-halt="${x.id}"><span><b>${farben({ id: x.id }).map(f => `<i class="punkt" style="background:${f}"></i>`).join('')}${esc(x.h.name)}${nr(x.h)}</b><span class="mut">${x.h.art === 'boot' ? 'Boot' : 'Bahn'}${x.drueben ? ', anderes Flussufer' : ''}</span></span><span class="mut r">${m(x.m)}<br>${nachH(peilung(pos, x.h))}</span></button>`).join('') || '<p class="mut">Erscheint, sobald dein Standort da ist.</p>';
 }
 $('nahe').onclick = e => { const b = e.target.closest('[data-halt]'); if (b) { geh('vKarte'); haltKarte(b.dataset.halt, true); } };
 $('wohin').onclick = () => sucheAuf('ziel');
@@ -252,13 +253,13 @@ function zeichneRoute() {
   if (r.egal) h = '<p class="warn">Um diese Zeit fährt laut Plan nichts Passendes. So geht es zu normalen Zeiten:</p>' + h;
   r.schritte.forEach((s, i) => {
     const an = i === schritt, z = s.nach, live = an && !start && pos && hatOrt(z) ? meter(pos, z) : null;
-    const nr = `<span class="n" style="${s.art === 'fahrt' ? 'background:' + s.farbe : ''}">${i + 1}</span>`;
+    const zahlRund = `<span class="n" style="${s.art === 'fahrt' ? 'background:' + s.farbe : ''}">${i + 1}</span>`;
     let kopf, unten, extra = '';
-    if (s.art === 'bord') { kopf = `<strong>An Bord bleiben bis ${esc(z.name)}</strong>`; unten = `${live != null ? m(live) + ' Luftlinie, ' : ''}${minuten(s.min)}`; extra = '<p class="mut">Frag, ob dein Boot dort hält. Der Preis für dieses Boot ist nicht eingerechnet.</p>'; }
-    else if (s.art === 'fuss') { kopf = `<strong>Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}</strong>`; unten = `${live != null ? m(live) + ' Luftlinie, ' : s.grad == null ? '' : nachH(s.grad) + ', '}${minuten(s.min)}`; }
+    if (s.art === 'bord') { kopf = `<strong>An Bord bleiben bis ${esc(z.name)}${nr(z)}</strong>`; unten = `${live != null ? m(live) + ' Luftlinie, ' : ''}${minuten(s.min)}`; extra = '<p class="mut">Frag, ob dein Boot dort hält. Der Preis für dieses Boot ist nicht eingerechnet.</p>'; }
+    else if (s.art === 'fuss') { kopf = `<strong>Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}${z.id ? nr(z, r.schritte[i + 1]?.linie) : ''}</strong>`; unten = `${live != null ? m(live) + ' Luftlinie, ' : s.grad == null ? '' : nachH(s.grad) + ', '}${minuten(s.min)}`; }
     else {
       const zahl = s.stationen ? ` (${s.stationen === 1 ? '1 Station' : s.stationen + ' Stationen'})` : '';
-      kopf = `<span class="mut">${esc(s.name)}${an && s.erkennen ? ' · ' + esc(s.erkennen) : ''}</span><strong>${s.grad == null ? '' : gross(nachH(s.grad)) + ', '}Richtung ${esc(s.richtung)}</strong>${an ? `<p>Einsteigen: ${esc(s.von.name)}<br>Aussteigen: <b>${esc(s.nach.name)}</b>${zahl}</p>` : `<p>Von ${esc(s.von.name)} bis <b>${esc(s.nach.name)}</b>${zahl}</p>`}`;
+      kopf = `<span class="mut">${esc(s.name)}${an && s.erkennen ? ' · ' + esc(s.erkennen) : ''}</span><strong>${s.grad == null ? '' : gross(nachH(s.grad)) + ', '}Richtung ${esc(s.richtung)}</strong>${an ? `<p>Einsteigen: ${esc(s.von.name)}${nr(s.von, s.linie)}<br>Aussteigen: <b>${esc(s.nach.name)}</b>${nr(s.nach, s.linie)}${zahl}</p>` : `<p>Von ${esc(s.von.name)}${nr(s.von, s.linie)} bis <b>${esc(s.nach.name)}</b>${nr(s.nach, s.linie)}${zahl}</p>`}`;
       unten = `${minuten(s.min)} Fahrt, ${s.preis?.drin ? 'im Preis enthalten' : geld(s.preis)}`;
       if (s.verkehr === 'boot' && s.letzte && !r.egal) unten += `. Letzte Abfahrt hier laut Plan ca. ${hhmm(s.letzte)}`;
       if (live != null) extra += `<p class="live">Noch ${m(live)} Luftlinie bis zum Ausstieg${live < 700 ? ', gleich aussteigen' : ''}</p>`;
@@ -267,7 +268,7 @@ function zeichneRoute() {
     // Der Weiter-Knopf sitzt im aktuellen Schritt neben der Zeitangabe und braucht keine eigene Zeile
     const knopf = an ? `${i ? '<button data-schritt="-1" aria-label="Schritt zurück">‹</button>' : ''}<button data-schritt="1">${i === r.schritte.length - 1 ? 'Angekommen' : 'Weiter'}</button>` : '';
     const zeiger = s.art !== 'fahrt' && live != null && live > 40 ? pfeil(peilung(pos, z)) : '';
-    h += `<div class="karte schritt ${i < schritt ? 'fertig' : ''}" ${an ? `style="border:2px solid ${s.farbe || '#8a929a'}"` : ''}>${nr}<div><div class="neben"><div>${kopf}</div>${zeiger}</div>${extra}<div class="neben unten"><span class="mut">${unten}</span>${knopf ? `<span class="tun">${knopf}</span>` : ''}</div></div></div>`;
+    h += `<div class="karte schritt ${i < schritt ? 'fertig' : ''}" ${an ? `style="border:2px solid ${s.farbe || '#8a929a'}"` : ''}>${zahlRund}<div><div class="neben"><div>${kopf}</div>${zeiger}</div>${extra}<div class="neben unten"><span class="mut">${unten}</span>${knopf ? `<span class="tun">${knopf}</span>` : ''}</div></div></div>`;
   });
   const bahnSpaet = r.schritte.some(s => s.verkehr === 'bahn') && (w.min >= 1380 || w.min < 360);
   h += `<p class="mut">${bahnSpaet ? 'Letzte oder erste Bahn an der Station prüfen. ' : ''}Zeiten geschätzt, kein Live-Fahrplan. Preise Stand ${new Date(stadt.stand).toLocaleDateString('de-DE')}.${w.tag === 'holiday' ? ' Heute ist Feiertag, Boote können anders fahren.' : ''}</p>`;
@@ -329,7 +330,7 @@ async function teile(text, url) {
 const adresse = q => location.origin + location.pathname + q;
 $('teilen').onclick = () => {
   const r = liste[wahl]; // Koordinaten von Standort oder Hotel gehen nie in den geteilten Text
-  const t = r.schritte.map((s, i) => `${i + 1}. ` + (s.art === 'bord' ? `Mit dem Boot bis ${s.nach.name}` : s.art === 'fuss' ? `Zu Fuß: ${s.nach.name}` : `${s.name}, ${s.grad == null ? '' : nachH(s.grad) + ', '}Richtung ${s.richtung}: ${s.von.name} bis ${s.nach.name}`)).join('\n');
+  const t = r.schritte.map((s, i) => `${i + 1}. ` + (s.art === 'bord' ? `Mit dem Boot bis ${s.nach.name}` : s.art === 'fuss' ? `Zu Fuß: ${s.nach.name}` : `${s.name}, ${s.grad == null ? '' : nachH(s.grad) + ', '}Richtung ${s.richtung}: ${s.von.name} ${nummer(stadt, s.von, s.linie)} bis ${s.nach.name} ${nummer(stadt, s.nach, s.linie)}`.replace(/ +/g, ' ').trim())).join('\n');
   teile(`${ziel.name}: ${geld(r.preis)} pro Person, ${minuten(r.min)}\n${t}`, ziel.key ? adresse(`?stadt=${stadt.id}&nach=${encodeURIComponent(ziel.key)}`) : undefined);
 };
 
@@ -417,7 +418,7 @@ function male() {
       if (k[0] > 0 && k[2] < sicht.w && frei(k)) { text.push(`<text x="${x + dx}" y="${y + dy}" text-anchor="${an}" class="${art}">${esc(t)}</text>`); return true; }
     return false;
   };
-  const kurzName = h => h.name.replace(/ \(.*\)$/, ''), nummer = h => /^[A-Z]\d/.test(h.code) ? h.code : '', mitNummer = h => [kurzName(h), h.art === 'boot' && nummer(h)].filter(Boolean).join(' ');
+  const kurzName = h => h.name.replace(/ \(.*\)$/, ''), mitNummer = h => [kurzName(h), nummer(stadt, h)].filter(Boolean).join(' ');
   const orte = stadt.ziele.filter(hatOrt).filter(z => z.art === 'flughafen' || sehen).map(z => ({ z, p: P(z) })).filter(x => drin(x.p));
   const reihen = Object.entries(stadt.halte).filter(([, h]) => hatOrt(h)).map(([id, h]) => ({ id, h, p: P(h) })).filter(x => drin(x.p));
   for (const { p: [x, y] } of [...reihen, ...orte]) if (sicht.mpp < 14) belegt.push([x - 7, y - 7, x + 7, y + 7]);
@@ -437,7 +438,7 @@ function male() {
   // Eigene Orte: erst alle Nadeln freihalten, dann ihre Namen, aktuelle vor früheren
   if (m <= 25) for (const { p: [x, y] } of meine) belegt.push([x - 13, y - 31, x + 13, y + 2]);
   if (m < 18) for (const { o: k, p: [x, y] } of [...meine].reverse()) wort(x, y - 17, k.name, frueher(k) ? 'grau' : 'ort', 14);
-  if (m < 40) for (const { id, h, p: [x, y] } of reihen) if (h.art === 'boot' && !amWeg.has(id)) (m < 26 && wort(x, y, mitNummer(h), 'steg')) || nummer(h) && wort(x, y, nummer(h), 'steg');
+  if (m < 40) for (const { id, h, p: [x, y] } of reihen) if (h.art === 'boot' && !amWeg.has(id)) (m < 26 && wort(x, y, mitNummer(h), 'steg')) || nummer(stadt, h) && wort(x, y, nummer(stadt, h), 'steg');
   for (const { z, p: [x, y] } of orte) {
     if (z.art === 'flughafen') o += `<circle cx="${x}" cy="${y}" r="14" fill="#2563eb" stroke="#fff" stroke-width="2"/><path transform="translate(${x - 9} ${y - 9}) scale(.75)" fill="#fff" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>`;
     else o += `<path transform="translate(${x} ${y}) scale(${m > 45 ? .5 : m > 25 ? .7 : m > 13 ? .85 : 1})" d="M0 -9l2.6 5.7 6.2.7-4.6 4.2 1.3 6.1-5.5-3.1-5.5 3.1 1.3-6.1-4.6-4.2 6.2-.7z" fill="#ff4f00" style="stroke:var(--kbg)" stroke-width="1.5"/>`;
@@ -448,8 +449,8 @@ function male() {
     if (m > 25) { o += `<circle cx="${x}" cy="${y}" r="${alt ? 3.5 : 4.5}" fill="${f}" stroke="#fff" stroke-width="1.5"/>`; continue; }
     o += `<g${alt ? ' class="alt"' : ''}><path d="M${x} ${y}l-6-8a12 12 0 1 1 12 0z" fill="${f}" stroke="#fff" stroke-width="1.5"/><circle cx="${x}" cy="${y - 18}" r="9" fill="#fff"/><text class="bild" x="${x}" y="${y - 14}" text-anchor="middle">${a.bild}</text></g>`;
   }
-  if (m < 32) for (const { id, h, p: [x, y] } of reihen) if (h.art !== 'boot' && !amWeg.has(id) && bahnFarben(id).length > 1) wort(x, y, h.name);
-  if (m < 14) for (const { id, h, p: [x, y] } of reihen) if (h.art !== 'boot' && !amWeg.has(id) && bahnFarben(id).length < 2) wort(x, y, h.name);
+  if (m < 32) for (const { id, h, p: [x, y] } of reihen) if (h.art !== 'boot' && !amWeg.has(id) && bahnFarben(id).length > 1) wort(x, y, mitNummer(h)) || wort(x, y, kurzName(h));
+  if (m < 26) for (const { id, h, p: [x, y] } of reihen) if (h.art !== 'boot' && !amWeg.has(id) && bahnFarben(id).length < 2) m < 14 && (wort(x, y, mitNummer(h)) || wort(x, y, kurzName(h))) || nummer(stadt, h) && wort(x, y, nummer(stadt, h));
   // Kanal- und Straßennamen zuletzt: Halte und Ziele haben Vorrang, jeder Name höchstens alle 260 px
   if (grund) for (const [art, name, , l, befahren] of [...kanal, ...grund.strassen]) {
     if (!name || sicht.mpp > [40, 32, 13, befahren ? 40 : 20][art]) continue;

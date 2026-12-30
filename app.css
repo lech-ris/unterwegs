@@ -106,3 +106,4 @@ dialog{border:0;border-radius:13px;background:var(--card);color:var(--ink);paddi
 #route .schritt{gap:10px;padding:9px 12px;margin-bottom:8px}#route .schritt strong{font-size:17px}#route .schritt p{margin:2px 0 0;line-height:1.35}#route .schritt .n{width:26px;height:26px;font-size:15px}#route .schritt .neben>div{flex:1}#route .unten{min-height:20px}#route .unten .mut{flex:1}
 .tun{display:flex;gap:6px;flex:none}.tun button{min-height:44px;padding:0 16px;font-weight:600}.tun button:first-child:not(:last-child){padding:0 14px;font-size:20px;line-height:1}
 #maps,#ganz{padding:0 6px;font-size:15px}
+.nr{color:var(--mut);font-weight:600;font-size:.88em;white-space:nowrap}

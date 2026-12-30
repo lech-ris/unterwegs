@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, fahrtGrad, etappen } from '../route.js';
+import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, fahrtGrad, etappen, nummer } from '../route.js';
 
 const st = JSON.parse(fs.readFileSync(new URL('../staedte/bangkok.json', import.meta.url)));
 const n = netz(st), tags = { tag: 'weekday', min: 660 };
@@ -130,4 +130,9 @@ test('Etappen für Google: Umstiege in Reihenfolge, höchstens 9, bei einer Fahr
   const g = r({ lat: st.halte.b_krungthonbr.lat, lon: st.halte.b_krungthonbr.lon }, 'ziel:chinatown', mittag).find(x => x.linien[0] === 'yellow'), p = etappen(st, g);
   assert.equal(p.length, 2); assert.ok(p[0][0] > p[1][0]); // Bogen am Fluss, dann Ausstieg; der Einstieg ist der eigene Standort
   assert.deepEqual(p[1], [+st.halte.b_ratchawong.lat.toFixed(5), +st.halte.b_ratchawong.lon.toFixed(5)]);
+});
+test('Stationsnummern: jede Bahnstation hat eine, an Umsteigestationen passend zur Linie', () => {
+  for (const [id, l] of Object.entries(st.linien)) if (l.art === 'bahn') for (const [h] of l.halte) assert.match(nummer(st, st.halte[h], id), /^([A-Z]{1,2}\d+|CEN)$/, id + ' ' + h);
+  const b = st.halte.r_bangwa; assert.equal(nummer(st, b, 'bts_silom'), 'S12'); assert.equal(nummer(st, b, 'mrt_blau'), 'BL34'); assert.equal(nummer(st, b), 'S12/BL34');
+  assert.equal(nummer(st, st.halte.r_huamak, 'arl'), 'A4'); assert.equal(nummer(st, st.halte.r_huamak, 'mrt_gelb'), 'YL11'); assert.equal(nummer(st, st.halte.b_watarun), ''); assert.equal(nummer(st, st.halte.b_thewet, 'yellow'), 'N15');
 });

@@ -108,6 +108,12 @@ export function aufWasser(stadt, p) {
   });
 }
 
+/** Nummer am Halt, wie sie auf den Schildern steht ("N8", "BL22"). An Umsteigestationen mit Linie nur deren Nummer. Kürzel ohne Ziffer sind eigene der App, außer CEN. */
+export function nummer(stadt, h, linie) {
+  const teile = (h?.code || '').split(' / ').filter(c => /^[A-Z]{1,2}\d|^CEN$/.test(c)); if (teile.length < 2 || !linie) return teile.join('/');
+  const art = c => c.match(/^[A-Z]+/)[0], arten = new Set((stadt.linien[linie].halte || []).map(([id]) => stadt.halte[id].code).filter(c => !c.includes(' / ')).map(art));
+  return teile.find(c => arten.has(art(c))) || teile.join('/');
+}
 /** Himmelsrichtung ab einem Halt in Grad: zum ersten Halt voraus, der mindestens 1,5 km entfernt ist. Die Endstation taugt nicht, weil Fluss und Linien Bögen machen. */
 export function fahrtGrad(stadt, halte, i, r) {
   const a = stadt.halte[halte[i]]; let ziel = null; if (!hatOrt(a)) return null;

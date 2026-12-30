@@ -96,3 +96,5 @@ Straßen, Wasserflächen und Flussverlauf in `staedte/bangkok-karte.json` und `s
 `bilder.json`: Noto Emoji, © Google Inc., Apache-Lizenz 2.0, Text in `lizenzen/noto-emoji.txt`. Kommerzielle Nutzung ist erlaubt, der Lizenztext muss dabeibleiben.
 
 Anleger und Halte der Expressboote je Flagge: [Transit Bangkok, Chao Phraya](https://transit.source.in.th/boat/chao-phraya/) (Sekundärquelle, Stand 24.12.2026). Wer laut GPS auf dem Fluss ist (`aufWasser` in `route.js`), startet an Bord: vorgeschlagen werden Anleger zum Aussteigen, an denen gerade Boote halten.
+
+Stationsnummern der Bahnen (30.12.2026 verglichen, alle gleich): MRT Blau und Lila mit der [Betreiberseite BEM](https://metro.bemplc.co.th/Fare-Calculation?lang=en), BTS, Gold, Gelb, Rot und Airport Rail Link mit der Wikipedia-Liste „List of rapid transit stations in Bangkok“ (Sekundärquelle).
