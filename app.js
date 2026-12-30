@@ -11,7 +11,7 @@ const $ = i => document.getElementById(i), K = 'unterwegs:';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const lies = (k, d) => { try { return JSON.parse(localStorage.getItem(K + k)) ?? d; } catch { return d; } };
 const merke = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); } catch { toast('Speichern nicht möglich'); } };
-let tT; const toast = t => { $('toast').textContent = t; $('toast').classList.remove('hide'); clearTimeout(tT); tT = setTimeout(() => $('toast').classList.add('hide'), 2600); };
+let tT; const toast = t => { $('toast').textContent = t; $('toast').classList.remove('hide'); clearTimeout(tT); tT = setTimeout(() => $('toast').classList.add('hide'), Math.max(2600, t.length * 75)); };
 
 let stadt, H, B, N, staedte = [], pos = null, gpsFehler = '', norden = null;
 let ziel = null, start = null, wann = null, liste = [], wahl = 0, gewaehlt = null, schritt = 0, suchFuer = 'ziel', ansicht = 'vStart';
@@ -724,8 +724,30 @@ async function zeichneFotos() {
   const l = await Promise.all(o.fotos.map(id => M.foto(id).catch(() => null)));
   if (marke() !== o || $('mFotos') !== box) return;
   bilder.forEach(URL.revokeObjectURL); bilder = l.map(b => b ? URL.createObjectURL(b) : '');
-  box.innerHTML = bilder.map((u, i) => u ? `<button data-foto="${i}" aria-label="Foto ${i + 1} groß"><img src="${u}" alt=""></button>` : '').join('') + `<label class="datei">+ Foto<input type="file" id="mDatei" accept="image/*" multiple></label>`;
-  $('mDatei').onchange = e => neueFotos(o, [...e.target.files]);
+  box.innerHTML = `<label class="datei"><span>📷</span>Aufnehmen<input type="file" id="mKamera" accept="image/*" capture="environment"></label><label class="datei"><span>🖼️</span>Galerie<input type="file" id="mDatei" accept="image/*" multiple></label>` + bilder.map((u, i) => u ? `<button data-foto="${i}" aria-label="Foto ${i + 1} groß"><img src="${u}" alt=""></button>` : '').join('');
+  box.classList.toggle('leer', !bilder.some(Boolean));
+  for (const i of ['mKamera', 'mDatei']) $(i).onchange = e => { const l = [...e.target.files]; e.target.value = ''; neueFotos(o, l); };
+}
+/* Nie still bleiben: Abbruch melden, und beendet Android die App während der Aufnahme, nach dem Neustart wieder an dieselbe Stelle */
+const fotoFeld = e => e.target.matches?.('input[type=file][accept^=image]');
+document.addEventListener('click', e => { if (fotoFeld(e)) merke('fotoOffen', { am: Date.now(), ort: ansicht === 'vMarke' ? offenId : null }); });
+document.addEventListener('change', e => { if (fotoFeld(e)) merke('fotoOffen', null); }, true);
+document.addEventListener('cancel', e => { if (fotoFeld(e)) { merke('fotoOffen', null); toast('Kein Foto übernommen. Klappt es mit der Kamera nicht, nimm es mit der Kamera-App auf und wähle es aus der Galerie.'); } }, true);
+function fotoVerloren() {
+  const f = lies('fotoOffen', null); if (!f) return; merke('fotoOffen', null);
+  if (Date.now() - f.am > 9e5) return;
+  if (f.ort && marken.some(o => o.id === f.ort)) oeffne(f.ort); else if (!f.ort && B) geh('vKasse'); else return;
+  toast('Android hat die App während der Aufnahme beendet, das Foto fehlt. Nimm es mit der Kamera-App auf und wähle es aus der Galerie.');
+}
+/* Sehr große Aufnahmen scheitern manchmal beim direkten Weg, dann über ein Bildelement */
+async function leseBild(d) {
+  if (!d.size) throw new Error('leer');
+  try { return await createImageBitmap(d, { imageOrientation: 'from-image' }); } catch { /* zweiter Weg */ }
+  const u = URL.createObjectURL(d), i = new Image();
+  try {
+    i.src = u; await i.decode(); const f = Math.min(1, 1600 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(i.naturalWidth * f); c.height = Math.round(i.naturalHeight * f); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return await createImageBitmap(c);
+  } finally { URL.revokeObjectURL(u); }
 }
 /* Verkleinern spart Platz und entfernt nebenbei die Aufnahmedaten samt GPS aus dem Bild */
 async function kleiner(bild, max, q, quadrat) {
@@ -734,16 +756,17 @@ async function kleiner(bild, max, q, quadrat) {
   return quadrat ? c.toDataURL('image/jpeg', q) : new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('leer')), 'image/jpeg', q));
 }
 async function neueFotos(o, dateien) {
-  if (dateien.length) toast('Fotos werden gespeichert …');
-  let schlecht = 0;
+  if (!dateien.length) return toast('Es kam kein Foto an. Bitte noch einmal oder aus der Galerie wählen.');
+  toast('Foto wird gespeichert …');
+  let schlecht = 0, gut = 0;
   for (const d of dateien) {
-    let b; try { b = await createImageBitmap(d, { imageOrientation: 'from-image' }); } catch { schlecht++; continue; }
+    let b; try { b = await leseBild(d); } catch { schlecht++; continue; }
     try {
       const f = { id: M.neueId(), blob: await kleiner(b, 1600, .82) }, n = { ...o, fotos: [...o.fotos, f.id], bild: o.bild || await kleiner(b, 112, .75, true), geaendert: Date.now() };
-      await M.sichereMitFotos([n], [f]); o.fotos = n.fotos; o.bild = n.bild; o.geaendert = n.geaendert;
+      await M.sichereMitFotos([n], [f]); o.fotos = n.fotos; o.bild = n.bild; o.geaendert = n.geaendert; gut++;
     } catch (e) { fehler(e); break; } finally { b.close(); }
   }
-  if (schlecht) toast(`${schlecht} ${schlecht === 1 ? 'Datei ließ' : 'Dateien ließen'} sich nicht als Foto lesen`);
+  if (schlecht) toast(`${schlecht} ${schlecht === 1 ? 'Datei ließ' : 'Dateien ließen'} sich nicht als Foto lesen. Bitte noch einmal aufnehmen.`); else if (gut === dateien.length) toast(gut === 1 ? 'Foto gespeichert' : gut + ' Fotos gespeichert');
   zeichneFotos();
 }
 $('vMarke').onclick = async e => {
@@ -830,7 +853,7 @@ async function lade() {
   // Fahrpläne und Einstellungen sind Kacheln in der Hilfe. Ohne Landesdaten gibt es keine Hilfe, dann stehen sie unten.
   $('hilfeKnopf').classList.toggle('hide', !H); $('planKnopf').classList.toggle('hide', !!H); $('mehrKnopf').classList.toggle('hide', !!H);
   if (firebase) {
-    B = kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config: firebase, stadt: () => stadt, pos: () => pos, reisekasse: () => G.ausgaben(lieseReisekasse()), reiseWechsel: () => G.geldwechsel(lieseReisekasse()), reiseBelege: id => G.belegIds(lieseReisekasse(), id), ortFehler: () => gpsFehler, allesSichern: alleSichern, kleiner, fehler, zeigeFoto, aufKarte: geldZeigen, neuGezeichnet: kasseNeu,
+    B = kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config: firebase, stadt: () => stadt, pos: () => pos, reisekasse: () => G.ausgaben(lieseReisekasse()), reiseWechsel: () => G.geldwechsel(lieseReisekasse()), reiseBelege: id => G.belegIds(lieseReisekasse(), id), ortFehler: () => gpsFehler, allesSichern: alleSichern, kleiner, leseBild, fehler, zeigeFoto, aufKarte: geldZeigen, neuGezeichnet: kasseNeu,
       // Selbst eingetragener Kurs zuerst, dann der aus der Reisekasse, dann der Tageskurs
       kurs: c => { const k = lies('kurs:' + c, null); let r = null; if (c === 'THB' && !k?.hand) try { r = JSON.parse(localStorage.getItem('reisekasse:set'))?.rate; } catch { /* keine Reisekasse */ } return r > 0 ? r : k?.rate; },
       setzeKurs: (c, rate) => { if (rate) merke('kurs:' + c, { rate, am: Date.now(), hand: true }); else { localStorage.removeItem('unterwegs:kurs:' + c); holeKurs(); } } });
@@ -840,6 +863,7 @@ async function lade() {
   history.replaceState(null, ''); zeige('vStart'); gpsAn(); if (stadt.karte) grundDaten().catch(() => {}); kompass(false); holeKurs();
   const ein = location.hash; if (B && ein.includes('gruppe=')) { history.replaceState(null, '', location.pathname + location.search); B.einladung(ein); }
   if (B && p.has('kasse')) { history.replaceState(null, '', location.pathname); B.schnell(); }
+  fotoVerloren();
   const nach = p.get('nach'); if (nach) { history.replaceState(null, '', location.pathname); los(nach); }
 }
 lade().catch(() => { $('meldung').textContent = 'Die Stadtdaten konnten nicht geladen werden. Bitte mit Internet neu öffnen.'; $('meldung').classList.remove('hide'); });

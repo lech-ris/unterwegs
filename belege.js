@@ -2,7 +2,7 @@
 let offen;
 const db = () => offen ||= new Promise((ok, no) => {
   const r = indexedDB.open('unterwegs-belege', 1);
-  r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => ok(r.result); r.onerror = () => { offen = null; no(r.error); };
+  r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => { r.result.onclose = () => { offen = null; }; ok(r.result); }; r.onerror = () => { offen = null; no(r.error); };
 });
 const lauf = async (art, f) => { const t = (await db()).transaction('f', art); return new Promise((ok, no) => { const r = f(t.objectStore('f')); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); };
 export const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

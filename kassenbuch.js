@@ -9,7 +9,7 @@ const TITEL = { vKasse: 'Kasse', vBuchung: 'Ausgabe', vAbrechnung: 'Abrechnung',
 const p2 = n => String(n).padStart(2, '0'), tagVon = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, zeitVon = d => p2(d.getHours()) + ':' + p2(d.getMinutes());
 const eur = c => (c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 
-export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config, stadt, pos, kurs, setzeKurs, allesSichern, reisekasse, reiseWechsel, reiseBelege, ortFehler, kleiner, fehler: speicherFehler, zeigeFoto, aufKarte, neuGezeichnet }) {
+export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, sicher, herunter, tagName, config, stadt, pos, kurs, setzeKurs, allesSichern, reisekasse, reiseWechsel, reiseBelege, ortFehler, kleiner, leseBild, fehler: speicherFehler, zeigeFoto, aufKarte, neuGezeichnet }) {
   const W = wolke(config, { lies, merke });
   /* Speicher: je Gruppe ein Schlüssel. Vor jeder Änderung frisch lesen, falls die App zweimal offen ist. */
   const ids = () => lies('gruppen', []), lade = id => lies('gruppe:' + id, null), aktiv = () => { const l = ids(), a = lies('gruppe', ''); return lade(l.includes(a) ? a : l[0]); };
@@ -184,9 +184,9 @@ export function kassenbuch({ $, esc, lies, merke, toast, geh, teile, adresse, si
   /* Bei einer gesicherten Ausgabe sofort festhalten, ohne „Ändern“ */
   function fotosFest() { halte(); if (!D.id) return true; const ok = aendere(D.g, g => { if (g.eintraege[D.id]) g.eintraege[D.id].fotos = [...D.fotos]; }); fotoZeile(); return ok; }
   async function neueFotos(dateien) {
-    const d = D; if (!d || !dateien.length || fotoLaeuft) return; fotoLaeuft = true; toast('Foto wird gespeichert …'); let gut = 0;
+    const d = D; if (!d) return; if (!dateien.length) return toast('Es kam kein Foto an. Bitte noch einmal oder aus der Galerie wählen.'); if (fotoLaeuft) return toast('Einen Moment, das vorige Foto wird noch gespeichert'); fotoLaeuft = true; toast('Foto wird gespeichert …'); let gut = 0;
     try { for (const x of dateien) {
-      let b; try { b = await createImageBitmap(x, { imageOrientation: 'from-image' }); } catch { toast('Datei ließ sich nicht als Foto lesen'); continue; }
+      let b; try { b = await leseBild(x); } catch { toast('Datei ließ sich nicht als Foto lesen'); continue; }
       try { const id = F.neueId(); await F.sichere(id, await kleiner(b, 1600, .8)); if (D !== d) return; d.fotos = [...(d.fotos || []), id]; gut++; } finally { b.close(); }
     } if (gut && fotosFest()) toast(gut === 1 ? 'Foto gespeichert' : gut + ' Fotos gespeichert'); } catch (e) { speicherFehler(e); } finally { fotoLaeuft = false; }
     navigator.storage?.persist?.().catch(() => {}); fotoZeile();

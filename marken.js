@@ -3,7 +3,7 @@ export const ARTEN = {
   essen: { name: 'Restaurant', bild: '🍜', farbe: '#d1336b' },
   cafe: { name: 'Café, Bar', bild: '☕', farbe: '#8a5a2b' },
   shop: { name: 'Shop', bild: '🛍️', farbe: '#7a3fd0' },
-  sehen: { name: 'Sehenswert', bild: '📷', farbe: '#d86a00' },
+  sehen: { name: 'Sehenswert', bild: '🏛️', farbe: '#d86a00' },
   hotel: { name: 'Hotel', bild: '🏨', farbe: '#1f62c9' },
   sonst: { name: 'Sonstiges', bild: '📍', farbe: '#0b7a6b' },
 };
@@ -21,7 +21,7 @@ let offen;
 const db = () => offen ||= new Promise((ok, no) => {
   const r = indexedDB.open('unterwegs-orte', 1);
   r.onupgradeneeded = () => { r.result.createObjectStore('orte', { keyPath: 'id' }); r.result.createObjectStore('fotos', { keyPath: 'id' }); };
-  r.onsuccess = () => ok(r.result); r.onerror = () => { offen = null; no(r.error); };
+  r.onsuccess = () => { r.result.onclose = () => { offen = null; }; ok(r.result); }; r.onerror = () => { offen = null; no(r.error); };
 });
 const lauf = async (stores, art, f) => {
   const t = (await db()).transaction(stores, art);
