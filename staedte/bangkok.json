@@ -272,6 +272,50 @@
   {"id": "boat_asia", "linie": "asia", "halte": ["b_sathorn", "b_asiatique"], "min": [10], "plan": {"weekday": {"1": {"t": 25, "f": [[975, 1410]], "u": 1}, "-1": {"t": 25, "f": [[960, 1410]], "u": 1}}, "sat": {"1": {"t": 25, "f": [[975, 1410]], "u": 1}, "-1": {"t": 25, "f": [[960, 1410]], "u": 1}}, "sun": {"1": {"t": 25, "f": [[975, 1410]], "u": 1}, "-1": {"t": 25, "f": [[960, 1410]], "u": 1}}, "holiday": {"1": {"t": 25, "f": [[975, 1410]], "u": 1}, "-1": {"t": 25, "f": [[960, 1410]], "u": 1}}}},
   {"id": "boat_cross", "linie": "cross", "halte": ["b_thatien", "b_watarun"], "min": [3], "plan": {"weekday": {"1": {"t": 15, "u": 1}, "-1": {"t": 15, "u": 1}}, "sat": {"1": {"t": 15, "u": 1}, "-1": {"t": 15, "u": 1}}, "sun": {"1": {"t": 15, "u": 1}, "-1": {"t": 15, "u": 1}}, "holiday": {"1": {"t": 15, "u": 1}, "-1": {"t": 15, "u": 1}}}}
  ],
+ "umstieg": {
+  "ausgaenge": [
+   {"station": "r_saphantaksin", "ziel": "b_sathorn", "ausgang": "2", "text": "die Treppe hinunter", "quelle": "boot"},
+   {"station": "r_sanamchai", "ziel": "b_rajinee", "ausgang": "5", "text": "nur Treppe, kein Aufzug", "quelle": "rail"},
+   {"station": "r_watmangkon", "ziel": "b_ratchawong", "ausgang": "1", "text": "führt zur Yaowarat Road, von dort mit Karte zum Fluss", "quelle": "song"},
+   {"station": "r_hualam_mrt", "ziel": "b_hualamphong", "ausgang": "2", "quelle": "bem28"},
+   {"station": "r_phetchaburi", "ziel": "b_asoke", "ausgang": "2", "quelle": "bem21"},
+   {"station": "r_phetchaburi", "ziel": "r_makkasan", "ausgang": "1", "quelle": "bem21"},
+   {"station": "r_sukhumvit_mrt", "ziel": "r_asok_bts", "ausgang": "3", "quelle": "bem22"},
+   {"station": "r_silom_mrt", "ziel": "r_saladaeng", "ausgang": "2", "quelle": "rent"},
+   {"station": "r_chatuchak", "ziel": "r_mochit", "ausgang": "3", "quelle": "bem13"},
+   {"station": "r_phahonyothin", "ziel": "r_hayaeklatphrao", "ausgang": "4", "quelle": "rent"},
+   {"station": "r_bangsue", "ziel": "r_krungthepaphiwat", "ausgang": "3", "quelle": "rent"},
+   {"station": "r_phayathai", "ziel": "r_phaya_arl", "ausgang": "5", "quelle": "pt"},
+   {"station": "r_charoennakhon", "ziel": "b_iconsiam", "ausgang": "3", "text": "durch das Einkaufszentrum zum Fluss", "quelle": "cn"},
+   {"station": "r_bangwa", "linie": "mrt_blau", "ausgang": "3 oder 4", "quelle": "rent"},
+   {"station": "r_latphrao", "linie": "mrt_blau", "ausgang": "4", "quelle": "rent"}
+  ],
+  "gleise": [
+   {"station": "r_siam", "linie": "bts_sukhumvit", "r": 1, "ebene": 3, "gleis": "1", "quelle": "si"},
+   {"station": "r_siam", "linie": "bts_sukhumvit", "r": -1, "ebene": 4, "gleis": "2", "quelle": "si"},
+   {"station": "r_siam", "linie": "bts_silom", "r": 1, "ebene": 3, "gleis": "3", "quelle": "si"},
+   {"station": "r_siam", "linie": "bts_silom", "r": -1, "ebene": 4, "gleis": "4", "quelle": "si"},
+   {"station": "r_thaphra", "linie": "mrt_blau", "pos": 0, "ebene": 3, "gleis": "3 oder 4", "quelle": "tp"},
+   {"station": "r_thaphra", "linie": "mrt_blau", "pos": 32, "r": 1, "ebene": 2, "gleis": "1", "quelle": "tp"},
+   {"station": "r_thaphra", "linie": "mrt_blau", "pos": 32, "r": -1, "ebene": 2, "gleis": "2", "quelle": "tp"},
+   {"station": "r_taopoon", "linie": "mrt_blau", "ebene": 3, "quelle": "rent"},
+   {"station": "r_taopoon", "linie": "mrt_lila", "ebene": 4, "quelle": "rent"}
+  ],
+  "quellen": {
+   "bem21": {"name": "MRT-Betreiber BEM, Phetchaburi", "url": "https://metro.bemplc.co.th/Line-Maps?Line=2&Station=21&lang=en"},
+   "bem28": {"name": "MRT-Betreiber BEM, Hua Lamphong", "url": "https://metro.bemplc.co.th/Line-Maps?Line=1&Station=28"},
+   "bem22": {"name": "MRT-Betreiber BEM, Sukhumvit", "url": "https://metro.bemplc.co.th/Line-Maps?Line=1&Station=22"},
+   "bem13": {"name": "MRT-Betreiber BEM, Chatuchak Park", "url": "https://metro.bemplc.co.th/Line-Maps?Line=1&Station=13&lang=en"},
+   "boot": {"name": "Chao Phraya Tourist Boat, Betreiber (Saphan Taksin)", "url": "https://chaophrayatouristboat.com/attractions"},
+   "rail": {"name": "railtravelstation.com, Reiseseite (Sanam Chai)", "url": "https://railtravelstation.com/chao-phraya-express-boat-orange-flag-tha-chang-pier-for-grand-palace-to-yodpiman-pier-and-sanam-chai-mrt-station-by-orange-flag-boat/"},
+   "rent": {"name": "rentkrub.com, Übersicht der Umsteigebahnhöfe", "url": "https://www.rentkrub.com/en/articles/Bangkok-Rail-Interchange-Stations:-Where-Lines-Connect-and-How-to-Choose-a-Room-Nearby"},
+   "song": {"name": "thailandlifetools.com mit BEM-Ausgangsliste (Wat Mangkon)", "url": "https://thailandlifetools.com/bangkok/areas/song-wat/"},
+   "tp": {"name": "Wikipedia, Tha Phra", "url": "https://en.wikipedia.org/wiki/Tha_Phra_MRT_station"},
+   "cn": {"name": "Wikipedia, Charoen Nakhon", "url": "https://en.wikipedia.org/wiki/Charoen_Nakhon_station"},
+   "pt": {"name": "Wikipedia (Thai), Phaya Thai", "url": "https://th.wikipedia.org/wiki/%E0%B8%AA%E0%B8%96%E0%B8%B2%E0%B8%99%E0%B8%B5%E0%B8%9E%E0%B8%8D%E0%B8%B2%E0%B9%84%E0%B8%97"},
+   "si": {"name": "Wikipedia (Thai), Siam", "url": "https://th.wikipedia.org/wiki/%E0%B8%AA%E0%B8%96%E0%B8%B2%E0%B8%99%E0%B8%B5%E0%B8%AA%E0%B8%A2%E0%B8%B2%E0%B8%A1"}
+  }
+ },
  "wege": [
   ["b_phraarthit", "b_panfa", 30],
   ["b_sathorn", "r_saphantaksin", 4],

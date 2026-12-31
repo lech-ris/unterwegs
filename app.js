@@ -3,6 +3,7 @@ import * as G from './kasse.js';
 import { kassenbuch } from './kassenbuch.js';
 import firebase from './firebase-config.js';
 import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, etappen, nummer, ticketBis, uhr, netz, ort, routen } from './route.js';
+import { umstieg } from './umstieg.js';
 import { hilfe } from './hilfe.js';
 import * as Z from './notizen.js';
 import { bild as belegBild } from './belege.js';
@@ -214,7 +215,7 @@ $('treffer').onclick = e => {
 const ortVon = k => { const o = typeof k === 'string' && k.startsWith('marke:') && marken.find(o => 'marke:' + o.id === k); return o ? { name: o.name, lat: o.lat, lon: o.lon } : ort(stadt, k); };
 function los(k) {
   const o = k?.halt ? { ...ort(stadt, k.halt), name: 'Hotel' } : k?.punkt ? { name: 'Punkt auf der Karte', ...k.punkt } : ortVon(k); if (!o) return;
-  routeWeg(); ziel = o; schritt = 0; wahl = 0; wann = null; start = null; letzteRechnung = null; gewaehlt = null;
+  routeWeg(); umAuf.clear(); ziel = o; schritt = 0; wahl = 0; wann = null; start = null; letzteRechnung = null; gewaehlt = null;
   if (o.key && !k.halt) {
     const z = lies(sk('oft'), {}); z[o.key] = (z[o.key] || 0) + 1; merke(sk('oft'), z);
     merke(sk('zuletzt'), [o.key, ...lies(sk('zuletzt'), []).filter(x => x !== o.key)].slice(0, 5));
@@ -237,6 +238,12 @@ function ganzeStrecke() {
   const p = etappen(stadt, r, ab), ziel = r.schritte.at(-1).nach;
   return 'https://www.google.com/maps/dir/?api=1&travelmode=walking' + (start ? '&origin=' + encodeURIComponent(googleOrt(start)) : '') + '&destination=' + encodeURIComponent(googleOrt(ziel)) + (p.length ? '&waypoints=' + encodeURIComponent(p.map(x => x.join(',')).join('|')) : '');
 }
+/* Umsteigen: offen, sobald es ansteht, sonst eine Zeile. Ein Tipp öffnet oder schließt, bis der nächste Schritt dran ist */
+const umAuf = new Map();
+function umKarte(u, i) {
+  const k = [wahl, schritt, i].join(), auf = umAuf.get(k) ?? (schritt >= u.von && schritt <= i);
+  return `<button class="umKopf" data-um="${k}" aria-expanded="${auf}"><span>⇄</span><span><b>${u.fuss ? 'Umsteigen' : 'Umsteigen in ' + esc(u.ort)}</b>${auf ? '' : `<small>${esc(u.kurz)}</small>`}</span><i>${auf ? '▴' : '▾'}</i></button>${auf ? `<dl class="um">${u.zeilen.slice(schritt > u.von ? 1 : 0).map(([t, x]) => `<dt>${t}</dt><dd>${t === 'Schild' || t === 'Boot' ? `<i class="punkt" style="background:${u.farbe}"></i>` : ''}${esc(x)}</dd>`).join('')}</dl>` : ''}`;
+}
 function zeichneRoute() {
   const w = abfahrt(), r = liste[wahl], box = $('route');
   $('zeit').value = hhmm(w.min); $('tag').value = w.tag;
@@ -254,6 +261,8 @@ function zeichneRoute() {
   r.schritte.forEach((s, i) => {
     const an = i === schritt, z = s.nach, live = an && !start && pos && hatOrt(z) ? meter(pos, z) : null;
     const zahlRund = `<span class="n" style="${s.art === 'fahrt' ? 'background:' + s.farbe : ''}">${i + 1}</span>`;
+    const um = umstieg(stadt, r.schritte, i), umDanach = s.art === 'fuss' && umstieg(stadt, r.schritte, i + 1);
+    if (um && !um.fuss && i >= schritt) h += `<div class="karte umBox">${umKarte(um, i)}</div>`;
     // Erledigt: eine graue Zeile. Am letzten erledigten Schritt sitzt der Weg zurück, falls man zu früh getippt hat
     if (i < schritt) {
       const name = s.art === 'fuss' ? `Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}` : s.art === 'bord' ? `An Bord bis ${esc(z.name)}` : `${esc(s.name)} bis ${esc(z.name)}`;
@@ -270,6 +279,8 @@ function zeichneRoute() {
       if (live != null) extra += `<p class="live">Noch ${m(live)} Luftlinie bis zum Ausstieg${live < 700 ? ', gleich aussteigen' : ''}</p>`;
       if (s.unsicher) extra += '<p class="warn">Fahrzeiten nicht bestätigt. Am Anleger fragen.</p>';
     }
+    if (umDanach) extra += umKarte(umDanach, i + 1);
+    if (an && um?.fuss && um.pruef) extra += `<p class="mut">${esc(um.pruef)}</p>`;
     // Der Weiter-Knopf sitzt im aktuellen Schritt neben der Zeitangabe und braucht keine eigene Zeile
     const knopf = an ? `<button data-schritt="1">${i === r.schritte.length - 1 ? 'Angekommen' : 'Weiter'}</button>` : '';
     const zeiger = s.art !== 'fahrt' && live != null && live > 40 ? pfeil(peilung(pos, z)) : '';
@@ -288,6 +299,7 @@ let warAn = false; // Route war vor der Ankunft auf der Karte
 $('route').onclick = e => {
   if (e.target.closest('[data-start]')) return sucheAuf('start');
   if (e.target.closest('[data-ende]')) { schritt = 0; return zeige('vStart'); }
+  const um = e.target.closest('[data-um]'); if (um) { umAuf.set(um.dataset.um, um.getAttribute('aria-expanded') !== 'true'); return zeichneRoute(); }
   const v = e.target.closest('[data-vorzeigen]'); if (v) return vorzeigen(+v.dataset.vorzeigen);
   const s = e.target.closest('[data-schritt]'); if (!s) return;
   const n = liste[wahl].schritte.length, da = schritt >= n; schritt = Math.max(0, schritt + +s.dataset.schritt);
@@ -833,6 +845,7 @@ function zeichneMehr() {
   ${staedte.length > 1 ? `<h2>Stadt</h2><select id="stadtWahl">${staedte.map(s => `<option value="${esc(s.id)}" ${s.id === stadt.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
   <h2>Version</h2><p id="stand" class="mut">${version ? 'Stand ' + version.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr' : 'Stand nicht lesbar'}</p><div class="zeile"><button data-update>Jetzt aktualisieren</button></div>
   <h2>Gut zu wissen</h2><ul class="mut" style="padding-left:20px">${stadt.hinweise.map(x => `<li>${esc(x)}</li>`).join('')}<li>Dein Standort bleibt auf dem Handy. Erst „Google Maps öffnen“ führt zu Google.</li><li>Private Ausgaben bleiben auf diesem Handy. Niemand sonst sieht sie, auch nicht, wenn du die App weitergibst.</li>${B ? '<li>Was du in der Kasse für die Gruppe einträgst, liegt bei Google Firebase und ist für alle in der Gruppe sichtbar.</li>' : ''}</ul>
+  ${stadt.umstieg ? `<details><summary>Quellen fürs Umsteigen</summary><p class="mut">Ausgänge, Gleise und Ebenen, Stand 31.12.2026. Nicht vor Ort geprüft.</p>${Object.values(stadt.umstieg.quellen).map(q => `<p><a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.name)}</a></p>`).join('')}</details>` : ''}
   <details><summary>Preisquellen</summary><table>${Object.values(stadt.tarife).filter(t => t.typ !== 'offen').map(t => `<tr><td>${esc(t.name)}</td><td>${tarifText(t)}</td><td>${t.quelle ? `<a href="${esc(t.quelle.url)}" target="_blank" rel="noopener">${esc(t.quelle.name)}</a>` : 'Richtwert, nicht beim Betreiber belegt'}</td></tr>`).join('')}</table></details>
   <details><summary>Lagedaten und Lizenz</summary><p class="mut">${esc(stadt.geodaten.text)}, ${esc(stadt.geodaten.lizenz)}, Stand ${new Date(stadt.geodaten.stand).toLocaleDateString('de-DE')}. <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">Lizenz</a>, <a href="${stadt.geodaten.quelle}" target="_blank" rel="noopener">Quelle</a>, <a href="staedte/${stadt.id}.json">Datendatei</a>.</p></details>`;
   $('farbWahl').onchange = e => { merke('farbe', e.target.value); farbe(); };

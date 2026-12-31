@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, fahrtGrad, etappen, nummer, ticketBis } from '../route.js';
+import { umstieg } from '../umstieg.js';
 
 const st = JSON.parse(fs.readFileSync(new URL('../staedte/bangkok.json', import.meta.url)));
 const n = netz(st), tags = { tag: 'weekday', min: 660 };
@@ -144,4 +145,12 @@ test('Vorzeigen: Ticket gilt über den Umstieg hinaus, bei anderem Betreiber ode
   assert.equal(z([f('bts_sukhumvit', 'Siam'), f('bts_silom', 'Ziel')]), 'Ziel'); assert.equal(z([f('bts_silom', 'Krung Thon Buri'), f('gold', 'Ziel')]), 'Krung Thon Buri');
   assert.equal(z([f('mrt_blau', 'Lat Phrao'), f('mrt_gelb', 'Ziel')]), 'Lat Phrao'); assert.equal(z([f('mrt_blau', 'Sukhumvit'), fuss, f('mrt_blau', 'Ziel')]), 'Sukhumvit');
   assert.equal(z([f('yellow', 'Pier'), f('orange', 'Ziel')]), 'Pier');
+});
+test('Umsteigen: Ebene, Ausgang und Ticket stimmen, ohne Beleg nur Schilder', () => {
+  const U = (a, z) => r(a, z, mittag).flatMap(x => x.schritte.map((_, i) => umstieg(st, x.schritte, i))).filter(Boolean), z = (u, t) => u.zeilen.find(x => x[0] === t)[1];
+  const tp = U('r_bangyikhan', 'ziel:chinatown').find(u => u.ort === 'Tha Phra'); assert.equal(z(tp, 'Weg'), 'Eine Ebene runter, Gleis 2'); assert.ok(tp.gilt); assert.match(z(tp, 'Aussteigen'), /Charan 13 BL02/); assert.match(tp.pruef, /Itsaraphap BL32/);
+  const si = U('r_ratchathewi', 'r_ratchadamri').find(u => u.ort === 'Siam'); assert.equal(z(si, 'Weg'), 'Gleicher Bahnsteig, gegenüber, Gleis 3');
+  const gold = U('r_siam', 'r_charoennakhon').find(u => u.ort === 'Krung Thon Buri'); assert.match(z(gold, 'Weg'), /Schildern/); assert.match(z(gold, 'Ticket'), /Neues Ticket.*G2/);
+  assert.match(z(U('r_siam', 'b_ratchawong').find(u => u.ort === 'Saphan Taksin'), 'Weg'), /^Ausgang 2 /);
+  for (const u of [...st.umstieg.ausgaenge, ...st.umstieg.gleise]) { assert.ok(st.umstieg.quellen[u.quelle], u.station); assert.ok(st.halte[u.station]); if (u.ziel) assert.ok(st.wege.some(w => w.includes(u.station) && w.includes(u.ziel)), u.ziel); }
 });

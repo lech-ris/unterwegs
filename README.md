@@ -100,3 +100,5 @@ Anleger und Halte der Expressboote je Flagge: [Transit Bangkok, Chao Phraya](htt
 Stationsnummern der Bahnen (30.12.2026 verglichen, alle gleich): MRT Blau und Lila mit der [Betreiberseite BEM](https://metro.bemplc.co.th/Fare-Calculation?lang=en), BTS, Gold, Gelb, Rot und Airport Rail Link mit der Wikipedia-Liste „List of rapid transit stations in Bangkok“ (Sekundärquelle).
 
 Thailändische Stationsnamen: dieselbe [Wikipedia-Liste](https://en.wikipedia.org/wiki/List_of_rapid_transit_stations_in_Bangkok), 124 von 133 Halten zusätzlich mit OpenStreetMap verglichen. Wo ein Ticket durchgilt (MRT Blau und Lila gemeinsam, Gelb und Gold getrennt): [thaiest.com, Blaue Linie](https://thaiest.com/thailand/bangkok/mrt-blue-line) und [Gold Line](https://thaiest.com/thailand/bangkok/gold-line-train), Reiseseite, nicht vom Betreiber bestätigt.
+
+Umsteigen: `umstieg.js` baut die Hinweise zwischen zwei Fahrten. Ausgänge, Gleise und Ebenen stehen mit Quelle in der Stadtdatei unter `umstieg`. Nichts eintragen, was nicht belegt ist, dann sagt die App „den Schildern folgen“. Nichts davon ist vor Ort geprüft.
