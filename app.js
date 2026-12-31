@@ -3,7 +3,7 @@ import * as G from './kasse.js';
 import { kassenbuch } from './kassenbuch.js';
 import firebase from './firebase-config.js';
 import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, etappen, nummer, ticketBis, uhr, netz, ort, routen } from './route.js';
-import { umstieg } from './umstieg.js';
+import { umstieg, gleisNr } from './umstieg.js';
 import { hilfe } from './hilfe.js';
 import * as Z from './notizen.js';
 import { bild as belegBild } from './belege.js';
@@ -293,7 +293,7 @@ function zeichneRoute() {
     else if (s.art === 'fuss') { kopf = `<strong>Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}${z.id ? nr(z, r.schritte[i + 1]?.linie) : ''}</strong>`; unten = `${live != null ? m(live) + ' Luftlinie, ' : s.grad == null ? '' : nachH(s.grad) + ', '}${minuten(s.min)}`; }
     else {
       const zahl = s.stationen ? ` (${s.stationen === 1 ? '1 Station' : s.stationen + ' Stationen'})` : '';
-      kopf = `<span class="mut">${esc(s.name)}${an && s.erkennen ? ' · ' + esc(s.erkennen) : ''}</span><strong>${s.grad == null ? '' : gross(nachH(s.grad)) + ', '}Richtung ${esc(s.richtung)}</strong>${an ? `<p>Einsteigen: ${esc(s.von.name)}${nr(s.von, s.linie)}<br>Aussteigen: <b>${esc(s.nach.name)}</b>${nr(s.nach, s.linie)}${zahl}</p>` : `<p>Von ${esc(s.von.name)}${nr(s.von, s.linie)} bis <b>${esc(s.nach.name)}</b>${nr(s.nach, s.linie)}${zahl}</p>`}`;
+      kopf = `<span class="mut">${esc(s.name)}${an && s.erkennen ? ' · ' + esc(s.erkennen) : ''}</span><strong>${s.grad == null ? '' : gross(nachH(s.grad)) + ', '}Richtung ${esc(s.richtung)}</strong>${an ? `<p>Einsteigen: ${esc(s.von.name)}${nr(s.von, s.linie)}${gleisNr(stadt, s) ? `, <b>Gleis ${gleisNr(stadt, s)}</b>` : ''}<br>Aussteigen: <b>${esc(s.nach.name)}</b>${nr(s.nach, s.linie)}${zahl}</p>` : `<p>Von ${esc(s.von.name)}${nr(s.von, s.linie)} bis <b>${esc(s.nach.name)}</b>${nr(s.nach, s.linie)}${zahl}</p>`}`;
       unten = `${minuten(s.min)} Fahrt, ${s.preis?.drin ? 'im Preis enthalten' : geld(s.preis)}`; const t = ticketBis(stadt, r.schritte, i); if (t !== s && !s.preis?.drin) unten += `. Ein Ticket bis ${esc(t.nach.name)}`;
       if (s.verkehr === 'boot' && s.letzte && !r.egal) unten += `. Letzte Abfahrt hier laut Plan ca. ${hhmm(s.letzte)}`;
       if (live != null) extra += `<p class="live">Noch ${m(live)} Luftlinie bis zum Ausstieg${live < 700 ? ', gleich aussteigen' : ''}</p>`;

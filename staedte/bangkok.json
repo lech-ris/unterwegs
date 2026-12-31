@@ -291,6 +291,10 @@
    {"station": "r_latphrao", "linie": "mrt_blau", "ausgang": "4", "quelle": "rent"}
   ],
   "gleise": [
+   {"station": "r_bangwa", "linie": "mrt_blau", "r": 1, "gleis": "1", "quelle": "bw"},
+   {"station": "r_bangwa", "linie": "mrt_blau", "r": -1, "gleis": "2", "quelle": "bw"},
+   {"station": "r_bangwa", "linie": "bts_silom", "r": -1, "gleis": "4", "quelle": "bw"},
+   {"station": "r_watmangkon", "linie": "mrt_blau", "r": -1, "gleis": "2", "quelle": "wm"},
    {"station": "r_siam", "linie": "bts_sukhumvit", "r": 1, "ebene": 3, "gleis": "1", "quelle": "si"},
    {"station": "r_siam", "linie": "bts_sukhumvit", "r": -1, "ebene": 4, "gleis": "2", "quelle": "si"},
    {"station": "r_siam", "linie": "bts_silom", "r": 1, "ebene": 3, "gleis": "3", "quelle": "si"},
@@ -302,6 +306,8 @@
    {"station": "r_taopoon", "linie": "mrt_lila", "ebene": 4, "quelle": "rent"}
   ],
   "quellen": {
+   "bw": {"name": "Wikipedia, Bang Wa", "url": "https://en.wikipedia.org/wiki/Bang_Wa_station"},
+   "wm": {"name": "Wikipedia, Wat Mangkon", "url": "https://en.wikipedia.org/wiki/Wat_Mangkon_MRT_station"},
    "bem21": {"name": "MRT-Betreiber BEM, Phetchaburi", "url": "https://metro.bemplc.co.th/Line-Maps?Line=2&Station=21&lang=en"},
    "bem28": {"name": "MRT-Betreiber BEM, Hua Lamphong", "url": "https://metro.bemplc.co.th/Line-Maps?Line=1&Station=28"},
    "bem22": {"name": "MRT-Betreiber BEM, Sukhumvit", "url": "https://metro.bemplc.co.th/Line-Maps?Line=1&Station=22"},

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, fahrtGrad, etappen, nummer, ticketBis } from '../route.js';
-import { umstieg } from '../umstieg.js';
+import { umstieg, gleisNr } from '../umstieg.js';
 
 const st = JSON.parse(fs.readFileSync(new URL('../staedte/bangkok.json', import.meta.url)));
 const n = netz(st), tags = { tag: 'weekday', min: 660 };
@@ -152,5 +152,8 @@ test('Umsteigen: Ebene, Ausgang und Ticket stimmen, ohne Beleg nur Schilder', ()
   const si = U('r_ratchathewi', 'r_ratchadamri').find(u => u.ort === 'Siam'); assert.equal(z(si, 'Weg'), 'Gleicher Bahnsteig, gegenüber, Gleis 3');
   const gold = U('r_siam', 'r_charoennakhon').find(u => u.ort === 'Krung Thon Buri'); assert.match(z(gold, 'Weg'), /Schildern/); assert.match(z(gold, 'Ticket'), /Neues Ticket.*G2/);
   assert.match(z(U('r_siam', 'b_ratchawong').find(u => u.ort === 'Saphan Taksin'), 'Weg'), /^Ausgang 2 /);
+  const bw = U('r_siam', 'r_laksong').find(u => u.ort === 'Bang Wa'); assert.match(z(bw, 'Weg'), /3 oder 4/); assert.match(z(bw, 'Schild'), /^Gleis 1, .*Lak Song/);
+  const ab = (a, b) => { const s = r(a, b, mittag)[0].schritte.find(x => x.art === 'fahrt'); return [s.richtung, gleisNr(st, s)]; };
+  assert.deepEqual(ab('r_watmangkon', 'r_sukhumvit_mrt'), ['Tha Phra (über Tao Poon)', '2']); assert.deepEqual(ab('r_watmangkon', 'r_sanamchai'), ['Lak Song', '']); assert.equal(ab('r_bangwa', 'r_siam')[1], '4');
   for (const u of [...st.umstieg.ausgaenge, ...st.umstieg.gleise]) { assert.ok(st.umstieg.quellen[u.quelle], u.station); assert.ok(st.halte[u.station]); if (u.ziel) assert.ok(st.wege.some(w => w.includes(u.station) && w.includes(u.ziel)), u.ziel); }
 });
