@@ -254,6 +254,11 @@ function zeichneRoute() {
   r.schritte.forEach((s, i) => {
     const an = i === schritt, z = s.nach, live = an && !start && pos && hatOrt(z) ? meter(pos, z) : null;
     const zahlRund = `<span class="n" style="${s.art === 'fahrt' ? 'background:' + s.farbe : ''}">${i + 1}</span>`;
+    // Erledigt: eine graue Zeile. Am letzten erledigten Schritt sitzt der Weg zurück, falls man zu früh getippt hat
+    if (i < schritt) {
+      const name = s.art === 'fuss' ? `Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}` : s.art === 'bord' ? `An Bord bis ${esc(z.name)}` : `${esc(s.name)} bis ${esc(z.name)}`;
+      h += `<div class="karte schritt fertig">${zahlRund}<span class="einzeilig">${name}${z.id ? nr(z, s.linie || r.schritte[i + 1]?.linie) : ''}</span>${i === schritt - 1 ? '<button data-schritt="-1" aria-label="Schritt zurück">↩ Zurück</button>' : ''}</div>`; return;
+    }
     let kopf, unten, extra = '';
     if (s.art === 'bord') { kopf = `<strong>An Bord bleiben bis ${esc(z.name)}${nr(z)}</strong>`; unten = `${live != null ? m(live) + ' Luftlinie, ' : ''}${minuten(s.min)}`; extra = '<p class="mut">Frag, ob dein Boot dort hält. Der Preis für dieses Boot ist nicht eingerechnet.</p>'; }
     else if (s.art === 'fuss') { kopf = `<strong>Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}${z.id ? nr(z, r.schritte[i + 1]?.linie) : ''}</strong>`; unten = `${live != null ? m(live) + ' Luftlinie, ' : s.grad == null ? '' : nachH(s.grad) + ', '}${minuten(s.min)}`; }
@@ -266,10 +271,11 @@ function zeichneRoute() {
       if (s.unsicher) extra += '<p class="warn">Fahrzeiten nicht bestätigt. Am Anleger fragen.</p>';
     }
     // Der Weiter-Knopf sitzt im aktuellen Schritt neben der Zeitangabe und braucht keine eigene Zeile
-    const knopf = an ? `${i ? '<button data-schritt="-1" aria-label="Schritt zurück">‹</button>' : ''}<button data-schritt="1">${i === r.schritte.length - 1 ? 'Angekommen' : 'Weiter'}</button>` : '';
+    const knopf = an ? `<button data-schritt="1">${i === r.schritte.length - 1 ? 'Angekommen' : 'Weiter'}</button>` : '';
     const zeiger = s.art !== 'fahrt' && live != null && live > 40 ? pfeil(peilung(pos, z)) : '';
-    h += `<div class="karte schritt ${i < schritt ? 'fertig' : ''}" ${an ? `style="border:2px solid ${s.farbe || '#8a929a'}"` : ''}>${zahlRund}<div><div class="neben"><div>${kopf}</div>${zeiger}${s.art !== 'fuss' && z.thai ? `<button class="vorzeigen" data-vorzeigen="${i}" aria-label="Ziel zum Vorzeigen"><span>🎫</span>Zeigen</button>` : ''}</div>${extra}<div class="neben unten"><span class="mut">${unten}</span>${knopf ? `<span class="tun">${knopf}</span>` : ''}</div></div></div>`;
+    h += `<div class="karte schritt" ${an ? `style="border:2px solid ${s.farbe || '#8a929a'}"` : ''}>${zahlRund}<div><div class="neben"><div>${kopf}</div>${zeiger}${s.art !== 'fuss' && z.thai ? `<button class="vorzeigen" data-vorzeigen="${i}" aria-label="Ziel zum Vorzeigen"><span>🎫</span>Zeigen</button>` : ''}</div>${extra}<div class="neben unten"><span class="mut">${unten}</span>${knopf ? `<span class="tun">${knopf}</span>` : ''}</div></div></div>`;
   });
+  if (schritt >= r.schritte.length) h += '<div class="karte"><div class="neben"><strong>Angekommen</strong><span class="tun"><button data-ende>Fertig</button></span></div></div>';
   const bahnSpaet = r.schritte.some(s => s.verkehr === 'bahn') && (w.min >= 1380 || w.min < 360);
   h += `<p class="mut">${bahnSpaet ? 'Letzte oder erste Bahn an der Station prüfen. ' : ''}Zeiten geschätzt, kein Live-Fahrplan. Preise Stand ${new Date(stadt.stand).toLocaleDateString('de-DE')}.${w.tag === 'holiday' ? ' Heute ist Feiertag, Boote können anders fahren.' : ''}</p>`;
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
@@ -278,12 +284,14 @@ function zeichneRoute() {
   $('maps').classList.toggle('hide', !f);
   if (f) $('maps').href = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + encodeURIComponent(z);
 }
+let warAn = false; // Route war vor der Ankunft auf der Karte
 $('route').onclick = e => {
   if (e.target.closest('[data-start]')) return sucheAuf('start');
+  if (e.target.closest('[data-ende]')) { schritt = 0; return zeige('vStart'); }
   const v = e.target.closest('[data-vorzeigen]'); if (v) return vorzeigen(+v.dataset.vorzeigen);
   const s = e.target.closest('[data-schritt]'); if (!s) return;
-  schritt += +s.dataset.schritt;
-  if (schritt >= liste[wahl].schritte.length) { toast('Angekommen'); schritt = 0; routeWeg(); return zeige('vStart'); }
+  const n = liste[wahl].schritte.length, da = schritt >= n; schritt = Math.max(0, schritt + +s.dataset.schritt);
+  if (schritt >= n) { warAn = routeAn; routeWeg(); } else if (da && warAn) { routeAn = true; ebenen(); }
   zeichneRoute();
 };
 /* Für Schalter und Schaffner: nur das Ziel, bis zu dem das Ticket gilt, immer schwarz auf weiß */
@@ -303,7 +311,7 @@ const routenWahl = () => liste.map((r, i) => {
 }).join('');
 function zeichneVarianten() {
   // Unterwegs passen die alten Alternativen nicht mehr, dann ab dem aktuellen Ort neu suchen
-  const h = schritt && !start && pos ? '<button data-neuab>Andere Wege ab hier suchen</button>' : liste.length > 1 ? routenWahl() : '', v = $('varianten');
+  const h = schritt >= (liste[wahl]?.schritte.length ?? 1) ? '' : schritt && !start && pos ? '<button data-neuab>Andere Wege ab hier suchen</button>' : liste.length > 1 ? routenWahl() : '', v = $('varianten');
   if (v.dataset.h !== h) { const x = v.scrollLeft; v.innerHTML = h; v.dataset.h = h; v.scrollLeft = x; }
 }
 function waehle(i) {
