@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, fahrtGrad, etappen, nummer } from '../route.js';
+import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, fahrtGrad, etappen, nummer, ticketBis } from '../route.js';
 
 const st = JSON.parse(fs.readFileSync(new URL('../staedte/bangkok.json', import.meta.url)));
 const n = netz(st), tags = { tag: 'weekday', min: 660 };
@@ -135,4 +135,13 @@ test('Stationsnummern: jede Bahnstation hat eine, an Umsteigestationen passend z
   for (const [id, l] of Object.entries(st.linien)) if (l.art === 'bahn') for (const [h] of l.halte) assert.match(nummer(st, st.halte[h], id), /^([A-Z]{1,2}\d+|CEN)$/, id + ' ' + h);
   const b = st.halte.r_bangwa; assert.equal(nummer(st, b, 'bts_silom'), 'S12'); assert.equal(nummer(st, b, 'mrt_blau'), 'BL34'); assert.equal(nummer(st, b), 'S12/BL34');
   assert.equal(nummer(st, st.halte.r_huamak, 'arl'), 'A4'); assert.equal(nummer(st, st.halte.r_huamak, 'mrt_gelb'), 'YL11'); assert.equal(nummer(st, st.halte.b_watarun), ''); assert.equal(nummer(st, st.halte.b_thewet, 'yellow'), 'N15');
+});
+test('Vorzeigen: Ticket gilt über den Umstieg hinaus, bei anderem Betreiber oder Fußweg nicht', () => {
+  for (const h of Object.values(st.halte)) assert.match(h.thai, /[ก-๙]/, h.name);
+  const f = (linie, nach) => ({ art: 'fahrt', verkehr: st.linien[linie].art, linie, nach }), fuss = { art: 'fuss' };
+  const z = l => ticketBis(st, l, 0).nach;
+  assert.equal(z([f('mrt_blau', 'Tha Phra'), f('mrt_blau', 'Ziel')]), 'Ziel'); assert.equal(z([f('mrt_lila', 'Tao Poon'), f('mrt_blau', 'Tha Phra'), f('mrt_blau', 'Ziel')]), 'Ziel');
+  assert.equal(z([f('bts_sukhumvit', 'Siam'), f('bts_silom', 'Ziel')]), 'Ziel'); assert.equal(z([f('bts_silom', 'Krung Thon Buri'), f('gold', 'Ziel')]), 'Krung Thon Buri');
+  assert.equal(z([f('mrt_blau', 'Lat Phrao'), f('mrt_gelb', 'Ziel')]), 'Lat Phrao'); assert.equal(z([f('mrt_blau', 'Sukhumvit'), fuss, f('mrt_blau', 'Ziel')]), 'Sukhumvit');
+  assert.equal(z([f('yellow', 'Pier'), f('orange', 'Ziel')]), 'Pier');
 });

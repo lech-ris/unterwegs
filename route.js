@@ -304,6 +304,12 @@ function einzel(st, t, abschnitte) {
   if (t.typ === 'paar') { const p = t.paare[[a.von.id, b.nach.id].sort().join('|')]; return p == null ? { offen: true } : fest(p); }
   return { offen: true };
 }
+/** Letzte Fahrt, für die das Ticket dieser Fahrt noch gilt: Bahnen mit gleichem Tarif oder gemeinsamem Ticket, ohne Fußweg dazwischen. Boote zahlt man einzeln. */
+export function ticketBis(st, schritte, i) {
+  const tarif = s => st.linien[s.linie].tarif, gemeinsam = (a, b) => a === b || st.tarife[a].verbund?.mit === b || st.tarife[b].verbund?.mit === a;
+  while (schritte[i].verkehr === 'bahn' && schritte[i + 1]?.art === 'fahrt' && schritte[i + 1].verkehr === 'bahn' && gemeinsam(tarif(schritte[i]), tarif(schritte[i + 1]))) i++;
+  return schritte[i];
+}
 /** Preis je Schritt eintragen und Summe pro Person bilden. */
 export function preis(st, schritte) {
   const gruppen = []; let vor = null;

@@ -2,7 +2,7 @@ import * as M from './marken.js';
 import * as G from './kasse.js';
 import { kassenbuch } from './kassenbuch.js';
 import firebase from './firebase-config.js';
-import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, etappen, nummer, uhr, netz, ort, routen } from './route.js';
+import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, etappen, nummer, ticketBis, uhr, netz, ort, routen } from './route.js';
 import { hilfe } from './hilfe.js';
 import * as Z from './notizen.js';
 import { bild as belegBild } from './belege.js';
@@ -260,7 +260,7 @@ function zeichneRoute() {
     else {
       const zahl = s.stationen ? ` (${s.stationen === 1 ? '1 Station' : s.stationen + ' Stationen'})` : '';
       kopf = `<span class="mut">${esc(s.name)}${an && s.erkennen ? ' · ' + esc(s.erkennen) : ''}</span><strong>${s.grad == null ? '' : gross(nachH(s.grad)) + ', '}Richtung ${esc(s.richtung)}</strong>${an ? `<p>Einsteigen: ${esc(s.von.name)}${nr(s.von, s.linie)}<br>Aussteigen: <b>${esc(s.nach.name)}</b>${nr(s.nach, s.linie)}${zahl}</p>` : `<p>Von ${esc(s.von.name)}${nr(s.von, s.linie)} bis <b>${esc(s.nach.name)}</b>${nr(s.nach, s.linie)}${zahl}</p>`}`;
-      unten = `${minuten(s.min)} Fahrt, ${s.preis?.drin ? 'im Preis enthalten' : geld(s.preis)}`;
+      unten = `${minuten(s.min)} Fahrt, ${s.preis?.drin ? 'im Preis enthalten' : geld(s.preis)}`; const t = ticketBis(stadt, r.schritte, i); if (t !== s && !s.preis?.drin) unten += `. Ein Ticket bis ${esc(t.nach.name)}`;
       if (s.verkehr === 'boot' && s.letzte && !r.egal) unten += `. Letzte Abfahrt hier laut Plan ca. ${hhmm(s.letzte)}`;
       if (live != null) extra += `<p class="live">Noch ${m(live)} Luftlinie bis zum Ausstieg${live < 700 ? ', gleich aussteigen' : ''}</p>`;
       if (s.unsicher) extra += '<p class="warn">Fahrzeiten nicht bestätigt. Am Anleger fragen.</p>';
@@ -268,7 +268,7 @@ function zeichneRoute() {
     // Der Weiter-Knopf sitzt im aktuellen Schritt neben der Zeitangabe und braucht keine eigene Zeile
     const knopf = an ? `${i ? '<button data-schritt="-1" aria-label="Schritt zurück">‹</button>' : ''}<button data-schritt="1">${i === r.schritte.length - 1 ? 'Angekommen' : 'Weiter'}</button>` : '';
     const zeiger = s.art !== 'fahrt' && live != null && live > 40 ? pfeil(peilung(pos, z)) : '';
-    h += `<div class="karte schritt ${i < schritt ? 'fertig' : ''}" ${an ? `style="border:2px solid ${s.farbe || '#8a929a'}"` : ''}>${zahlRund}<div><div class="neben"><div>${kopf}</div>${zeiger}</div>${extra}<div class="neben unten"><span class="mut">${unten}</span>${knopf ? `<span class="tun">${knopf}</span>` : ''}</div></div></div>`;
+    h += `<div class="karte schritt ${i < schritt ? 'fertig' : ''}" ${an ? `style="border:2px solid ${s.farbe || '#8a929a'}"` : ''}>${zahlRund}<div><div class="neben"><div>${kopf}</div>${zeiger}${s.art !== 'fuss' && z.thai ? `<button class="vorzeigen" data-vorzeigen="${i}" aria-label="Ziel zum Vorzeigen"><span>🎫</span>Zeigen</button>` : ''}</div>${extra}<div class="neben unten"><span class="mut">${unten}</span>${knopf ? `<span class="tun">${knopf}</span>` : ''}</div></div></div>`;
   });
   const bahnSpaet = r.schritte.some(s => s.verkehr === 'bahn') && (w.min >= 1380 || w.min < 360);
   h += `<p class="mut">${bahnSpaet ? 'Letzte oder erste Bahn an der Station prüfen. ' : ''}Zeiten geschätzt, kein Live-Fahrplan. Preise Stand ${new Date(stadt.stand).toLocaleDateString('de-DE')}.${w.tag === 'holiday' ? ' Heute ist Feiertag, Boote können anders fahren.' : ''}</p>`;
@@ -280,11 +280,19 @@ function zeichneRoute() {
 }
 $('route').onclick = e => {
   if (e.target.closest('[data-start]')) return sucheAuf('start');
+  const v = e.target.closest('[data-vorzeigen]'); if (v) return vorzeigen(+v.dataset.vorzeigen);
   const s = e.target.closest('[data-schritt]'); if (!s) return;
   schritt += +s.dataset.schritt;
   if (schritt >= liste[wahl].schritte.length) { toast('Angekommen'); schritt = 0; routeWeg(); return zeige('vStart'); }
   zeichneRoute();
 };
+/* Für Schalter und Schaffner: nur das Ziel, bis zu dem das Ticket gilt, immer schwarz auf weiß */
+function vorzeigen(i) {
+  const l = liste[wahl].schritte, s = l[i].art === 'fahrt' ? ticketBis(stadt, l, i) : l[i], h = s.nach, n = nummer(stadt, h, s.linie), boot = h.art === 'boot';
+  $('zeigText').innerHTML = `<p lang="th">${boot ? 'ไปท่าเรือ' : 'ไปสถานี'}</p><p class="zTh${h.thai.length > 14 ? ' lang' : ''}" lang="th">${esc(h.thai)}</p>${n ? `<p class="zNr" style="background:${s.farbe || '#333'}">${esc(n)}</p>` : ''}<p class="zEn" lang="en">${esc(h.name)}</p><p lang="en">${boot ? 'Pier' : 'Station'}</p>`;
+  $('zeig').showModal();
+}
+$('zeigZu').onclick = () => $('zeig').close();
 /* Alle Wege nebeneinander, der gewählte ist umrandet */
 const routenWahl = () => liste.map((r, i) => {
   // Kurz: jede Linie einmal, Namen und Himmelsrichtung stehen bei den Schritten
