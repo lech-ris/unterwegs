@@ -36,13 +36,13 @@ document.documentElement.dataset.farbe=f==='hell'||f==='dunkel'?f:matchMedia('(p
 </main>
 
 <main id="vRoute" class="hide">
+  <div id="vonZeile"><button id="startWahl" aria-label="Start ändern"></button><button id="startZu" aria-label="Start zurück auf meinen Standort">×</button><button id="neueRoute">+ Neue Route</button></div>
   <div id="varianten" aria-label="Routen zur Auswahl"></div>
   <div id="route"></div>
   <div class="zeile"><a id="maps" class="haupt" target="_blank" rel="noopener">Fußweg in Google</a><a id="ganz" class="haupt zweit" target="_blank" rel="noopener">Ganze Strecke</a></div>
   <p id="ganzText" class="mut">„Ganze Strecke“ zeigt bei Google den Weg mit deinen Umstiegen über Straßen, nicht mit Boot oder Bahn. Die Zeiten dort gelten zu Fuß.</p>
   <div class="zeile"><button id="aufKarte">Auf der Karte</button><button id="teilen">Route teilen</button></div>
-  <details><summary>Anderer Start oder andere Zeit</summary>
-    <div class="zeile"><button id="startWahl"></button></div>
+  <details><summary>Andere Zeit</summary>
     <div class="zeile"><input type="time" id="zeit" aria-label="Uhrzeit vor Ort"><select id="tag" aria-label="Tag"><option value="weekday">Mo bis Fr</option><option value="sat">Samstag</option><option value="sun">Sonntag</option><option value="holiday">Feiertag</option></select><button id="jetzt">Jetzt</button></div>
   </details>
 </main>

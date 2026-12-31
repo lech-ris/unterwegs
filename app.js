@@ -196,6 +196,7 @@ function hotelWahl() {
 
 /* Suche */
 const glatt = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+function neuerStart(k) { start = k === 'hier' ? null : ortVon(k); if (offen) offen.start = start ? k : null; schritt = 0; rechne(); }
 function sucheAuf(f) { suchFuer = f; $('q').value = ''; geh('vSuche'); zeichneTreffer(); $('q').focus(); }
 function zeichneTreffer() {
   const q = glatt($('q').value);
@@ -211,7 +212,7 @@ $('q').onkeydown = e => { if (e.key === 'Enter' && $('q').value.trim()) $('treff
 $('treffer').onclick = e => {
   const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
   if (suchFuer === 'hotel') { const o = k.startsWith('marke:') && ortVon(k); merke(sk('hotel'), o ? { name: 'Hotel', lat: o.lat, lon: o.lon } : { halt: k }); if (o) hotelAusStandort(); toast('Hotel gespeichert'); history.replaceState({ v: 'vStart' }, ''); return zeige('vStart'); }
-  if (suchFuer === 'start') { start = k === 'hier' ? null : ortVon(k); if (offen) offen.start = start ? k : null; schritt = 0; history.replaceState({ v: 'vRoute' }, ''); rechne(); return zeige('vRoute'); }
+  if (suchFuer === 'start') { neuerStart(k); history.replaceState({ v: 'vRoute' }, ''); return zeige('vRoute'); }
   los(k);
 };
 
@@ -267,6 +268,7 @@ function umKarte(u, i) {
 function zeichneRoute() {
   const w = abfahrt(), r = liste[wahl], box = $('route');
   $('zeit').value = hhmm(w.min); $('tag').value = w.tag;
+  $('startZu').classList.toggle('hide', !start);
   $('startWahl').textContent = 'Start: ' + (start ? start.name : pos && !weitWeg() ? 'Mein Standort' : 'bitte wählen');
   merkeRoute(); $('aufKarte').disabled = !r; zeichneVarianten();
   $('teilen').disabled = !r;
@@ -369,6 +371,9 @@ function routeWeg() { routeAn = false; if (karteOffen === 'route') blattZu(); eb
 $('kRoute').onclick = () => zeigeRoute();
 $('kRouteZu').onclick = routeWeg;
 $('startWahl').onclick = () => sucheAuf('start');
+$('startZu').onclick = () => neuerStart('hier');
+// Die alte Route bleibt, bis ein neues Ziel gewählt ist. Erst los() setzt Start, Zeit und Schritte zurück
+$('neueRoute').onclick = () => sucheAuf('ziel');
 const zeitNeu = () => { const [a, b] = $('zeit').value.split(':').map(Number); if (Number.isFinite(a)) { wann = { min: a * 60 + b, tag: $('tag').value }; schritt = 0; rechne(); } };
 $('zeit').onchange = zeitNeu; $('tag').onchange = zeitNeu;
 $('jetzt').onclick = () => { wann = null; schritt = 0; rechne(); };
