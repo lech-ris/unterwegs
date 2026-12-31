@@ -43,7 +43,7 @@ const pfeil = g => `<button class="pfeil" data-kompass aria-label="Richtung ${hi
 function zeige(v) {
   ansicht = v;
   for (const e of document.querySelectorAll('main')) e.classList.toggle('hide', e.id !== v);
-  for (const b of $('fuss').children) b.classList.toggle('an', b.dataset.v === (H && (H.titel(v) || Notiz.titel(v) || v === 'vMehr' || v === 'vPlan') ? 'vHilfe' : B?.titel(v) ? 'vKasse' : v));
+  for (const b of $('fuss').children) b.classList.toggle('an', b.dataset.v === (H && (H.titel(v) || Notiz.titel(v) || v === 'vMehr' || v === 'vPlan') ? 'vHilfe' : B?.titel(v) ? 'vKasse' : v === 'vRoute' ? 'vStart' : v));
   $('zurueck').classList.toggle('hide', v === 'vStart');
   $('titel').textContent = v === 'vRoute' ? ziel.name : v === 'vMehr' ? 'Einstellungen' : v === 'vPlan' ? 'Fahrpläne' : v === 'vMarke' ? 'Mein Ort' : v === 'vOrte' ? 'Meine Orte' : v === 'vSuche' ? (suchFuer === 'start' ? 'Start wählen' : suchFuer === 'hotel' ? 'Halt beim Hotel' : 'Wohin?') : H?.titel(v) || Notiz.titel(v) || B?.titel(v) || stadt.name;
   scrollTo(0, 0);
@@ -52,7 +52,8 @@ function zeige(v) {
 const geh = (v, neu = true) => { if (neu && v !== ansicht) history.pushState({ v }, ''); zeige(v); };
 addEventListener('popstate', e => zeige(e.state?.v === 'vTafel' && !H?.gibt('vTafel') ? 'vHilfe' : !Notiz.gibt(e.state?.v) ? 'vNotizen' : e.state?.v === 'vMarke' && !marke() ? 'vOrte' : e.state?.v === 'vRoute' && !ziel ? 'vStart' : e.state?.v || 'vStart'));
 $('zurueck').onclick = () => history.state?.v ? history.back() : zeige('vStart');
-$('fuss').onclick = e => { const v = e.target.dataset.v; if (v) geh(v); };
+// „Start“ führt von anderen Reitern zurück zur offenen Route, von der Route zur Startseite
+$('fuss').onclick = e => { const v = e.target.dataset.v; if (!v) return; if (v === 'vStart' && offen && ansicht !== 'vRoute' && ansicht !== 'vStart') zurRoute(); else geh(v); };
 
 /* Hell und dunkel: folgt dem Handy, bis man selbst wählt */
 const system = matchMedia('(prefers-color-scheme: light)');
@@ -126,7 +127,10 @@ async function kompass(tipp) {
 document.addEventListener('click', e => { if (e.target.closest('[data-kompass]')) { e.stopPropagation(); kompass(true); } }, true);
 
 /* Start */
-function zeichneStart() { zeichneHier(); zeichneZiele(); zeichneNahe(); }
+function zeichneStart() {
+  const w = $('weiter'); w.classList.toggle('hide', !offen);
+  if (offen) w.innerHTML = `<button class="haupt" data-weiter><small>Route fortsetzen</small>${esc(ziel.name)}</button><button data-verwerfen aria-label="Route verwerfen">×</button>`;
+  zeichneHier(); zeichneZiele(); zeichneNahe(); }
 /* Tafel am Anleger: was jetzt fährt, zuerst. Der Rest in einer Zeile. */
 function bootsTafel(id) {
   const l = abfahrten(N, id, uhr(stadt)), name = x => stadt.linien[x.linie].name, da = l.filter(x => x.stand === 'jetzt' || x.stand === 'unklar'), spaet = {};
@@ -207,15 +211,30 @@ $('q').onkeydown = e => { if (e.key === 'Enter' && $('q').value.trim()) $('treff
 $('treffer').onclick = e => {
   const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
   if (suchFuer === 'hotel') { const o = k.startsWith('marke:') && ortVon(k); merke(sk('hotel'), o ? { name: 'Hotel', lat: o.lat, lon: o.lon } : { halt: k }); if (o) hotelAusStandort(); toast('Hotel gespeichert'); history.replaceState({ v: 'vStart' }, ''); return zeige('vStart'); }
-  if (suchFuer === 'start') { start = k === 'hier' ? null : ortVon(k); schritt = 0; history.replaceState({ v: 'vRoute' }, ''); rechne(); return zeige('vRoute'); }
+  if (suchFuer === 'start') { start = k === 'hier' ? null : ortVon(k); if (offen) offen.start = start ? k : null; schritt = 0; history.replaceState({ v: 'vRoute' }, ''); rechne(); return zeige('vRoute'); }
   los(k);
 };
 
 /* Route */
+/* Offene Route: bleibt beim Reiterwechsel und nach einem Neustart erhalten, bis sie fertig oder verworfen ist, höchstens 12 Stunden */
+let offen = null;
+function merkeRoute() { if (offen) merke('route', { ...offen, stadt: stadt.id, wann, gewaehlt: liste[wahl]?.linien.join() ?? gewaehlt, schritt, basis, am: Date.now() }); }
+function routeZu() { offen = null; merke('route', null); }
+function holeRoute() {
+  const g = lies('route', null); if (!g || g.stadt !== stadt.id || Date.now() - g.am > 432e5) return;
+  const z = zielVon(g.ziel), s = g.start ? ortVon(g.start) : null; if (!z || g.start && !s) return;
+  // Mit demselben Ausgangspunkt und derselben Uhrzeit rechnen, damit die Schritte dieselben sind
+  ziel = z; start = s; wann = g.wann; gewaehlt = g.gewaehlt; offen = { ziel: g.ziel, start: g.start };
+  rechne(g.basis); if (g.schritt && liste[wahl]?.linien.join() === g.gewaehlt) schritt = Math.min(g.schritt, liste[wahl].schritte.length);
+}
+$('weiter').onclick = e => { if (e.target.closest('[data-weiter]')) zurRoute(); else if (e.target.closest('[data-verwerfen]')) { routeZu(); routeWeg(); zeichneStart(); } };
+// Noch nicht losgegangen: mit aktueller Zeit und Position rechnen, die gewählte Variante bleibt
+function zurRoute() { if (!schritt && (start || pos)) rechne(); else zeichneRoute(); geh('vRoute'); }
+const zielVon = k => k?.halt ? { ...ort(stadt, k.halt), name: 'Hotel' } : k?.punkt ? { name: 'Punkt auf der Karte', ...k.punkt } : ortVon(k);
 const ortVon = k => { const o = typeof k === 'string' && k.startsWith('marke:') && marken.find(o => 'marke:' + o.id === k); return o ? { name: o.name, lat: o.lat, lon: o.lon } : ort(stadt, k); };
 function los(k) {
-  const o = k?.halt ? { ...ort(stadt, k.halt), name: 'Hotel' } : k?.punkt ? { name: 'Punkt auf der Karte', ...k.punkt } : ortVon(k); if (!o) return;
-  routeWeg(); umAuf.clear(); ziel = o; schritt = 0; wahl = 0; wann = null; start = null; letzteRechnung = null; gewaehlt = null;
+  const o = zielVon(k); if (!o) return;
+  routeWeg(); umAuf.clear(); ziel = o; schritt = 0; wahl = 0; wann = null; start = null; letzteRechnung = null; gewaehlt = null; offen = { ziel: k, start: null };
   if (o.key && !k.halt) {
     const z = lies(sk('oft'), {}); z[o.key] = (z[o.key] || 0) + 1; merke(sk('oft'), z);
     merke(sk('zuletzt'), [o.key, ...lies(sk('zuletzt'), []).filter(x => x !== o.key)].slice(0, 5));
@@ -223,10 +242,11 @@ function los(k) {
   rechne(); geh('vRoute');
 }
 const abfahrt = () => wann || uhr(stadt);
-function rechne() {
-  const von = start || (pos && !weitWeg() ? { name: 'Dein Standort', lat: pos.lat, lon: pos.lon, wasser: pos.wasser, kurs: pos.kurs, punkt: true } : null);
-  letzteRechnung = !start && pos ? { ...pos } : null; 
-  liste = von ? routen(N, von, ziel, abfahrt()) : [];
+let basis = null; // womit zuletzt gerechnet wurde
+function rechne(alt) {
+  const zeit = alt?.zeit || abfahrt(), von = start || alt?.von || (pos && !weitWeg() ? { name: 'Dein Standort', lat: pos.lat, lon: pos.lon, wasser: pos.wasser, kurs: pos.kurs, punkt: true } : null);
+  letzteRechnung = start ? null : alt?.von || (pos ? { ...pos } : null); basis = { von: start ? null : von, zeit };
+  liste = von ? routen(N, von, ziel, zeit) : [];
   // Selbst gewählte Route behalten, auch wenn beim Gehen neu gerechnet wird
   wahl = Math.max(0, liste.findIndex(r => r.linien.join() === gewaehlt));
   zeichneRoute(); $('varianten').scrollLeft = 0;
@@ -248,7 +268,7 @@ function zeichneRoute() {
   const w = abfahrt(), r = liste[wahl], box = $('route');
   $('zeit').value = hhmm(w.min); $('tag').value = w.tag;
   $('startWahl').textContent = 'Start: ' + (start ? start.name : pos && !weitWeg() ? 'Mein Standort' : 'bitte wählen');
-  $('aufKarte').disabled = !r; zeichneVarianten();
+  merkeRoute(); $('aufKarte').disabled = !r; zeichneVarianten();
   $('teilen').disabled = !r;
   for (const k of ['maps', 'ganz', 'ganzText']) $(k).classList.toggle('hide', !r);
   if (!r) {
@@ -298,7 +318,7 @@ function zeichneRoute() {
 let warAn = false; // Route war vor der Ankunft auf der Karte
 $('route').onclick = e => {
   if (e.target.closest('[data-start]')) return sucheAuf('start');
-  if (e.target.closest('[data-ende]')) { schritt = 0; return zeige('vStart'); }
+  if (e.target.closest('[data-ende]')) { routeZu(); schritt = 0; return zeige('vStart'); }
   const um = e.target.closest('[data-um]'); if (um) { umAuf.set(um.dataset.um, um.getAttribute('aria-expanded') !== 'true'); return zeichneRoute(); }
   const v = e.target.closest('[data-vorzeigen]'); if (v) return vorzeigen(+v.dataset.vorzeigen);
   const s = e.target.closest('[data-schritt]'); if (!s) return;
@@ -889,6 +909,7 @@ async function lade() {
     $('kasseKnopf').classList.remove('hide');
   }
   try { marken = await M.alle(); } catch { /* privater Modus: App läuft ohne eigene Orte */ }
+  try { holeRoute(); } catch { routeZu(); }
   history.replaceState(null, ''); zeige('vStart'); gpsAn(); if (stadt.karte) grundDaten().catch(() => {}); kompass(false); holeKurs();
   const ein = location.hash; if (B && ein.includes('gruppe=')) { history.replaceState(null, '', location.pathname + location.search); B.einladung(ein); }
   if (B && p.has('kasse')) { history.replaceState(null, '', location.pathname); B.schnell(); }
