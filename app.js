@@ -190,6 +190,37 @@ function hotelFrage() {
   if (wahl) return n.id !== jetztHotel()?.id ? n : null;
   return hatOrt(h) && meter(n, h) > (lies(sk('hotel'), {}).halt ? 1500 : 200) ? n : null;
 }
+/* Der Eintrag unter „Orte“, der zum gespeicherten Hotel gehört. null: nur Standort oder Station ohne eigenen Ort */
+function hotelEintrag() {
+  const h = lies(sk('hotel'), null), p = hotelPunkt(), o = jetztHotel(); if (!h || !o || !hatOrt(p)) return null;
+  return h.halt ? (lies(sk('hotelOrt'), null) === o.id && meter(o, p) < 1500 ? o : null) : lies(sk('hotelOrt'), null) === o.id || meter(o, p) < 200 ? o : null;
+}
+const neuerHotelOrt = async (name, p, am = Date.now()) => { const o = M.pruefe({ name, art: 'hotel', liste: stadt.name, lat: p?.lat, lon: p?.lon, am }); marken.push(o); await sichereMarke(o); return o; };
+let hotelName = false; // nach dem Anlegen gleich den Namen eingeben
+/* Bisheriges Hotel ohne eigenen Ort wird vor dem Wechsel zu einem, damit es grau stehen bleibt */
+async function behalteAltes(p, umkreis) {
+  const h = lies(sk('hotel'), null); if (!h || hotelEintrag()) return;
+  if (h.halt) { if (h.name) await neuerHotelOrt(h.name, null, Date.now() - 1); } else if (!p || meter(h, p) > umkreis) await neuerHotelOrt('Früheres Hotel', h, Date.now() - 1);
+}
+async function neuesHotel(p, umkreis) {
+  const da = hotels().map(o => ({ o, m: meter(o, p) })).sort((a, b) => a.m - b.m)[0];
+  await behalteAltes(p, umkreis);
+  if (da?.m < umkreis) setzeHotel(da.o); else { setzeHotel(await neuerHotelOrt('Mein Hotel', p)); toast('Hotel angelegt. Gib ihm jetzt einen Namen.'); }
+  hotelName = true;
+}
+let benennt = false; // Verlassen des Felds und Tipp auf „Speichern“ kommen direkt nacheinander
+async function benenneHotel() { if (benennt) return; benennt = true; try { await nimmHotelName(); } finally { benennt = false; } }
+async function nimmHotelName() {
+  const n = $('hName')?.value.trim(), h = lies(sk('hotel'), null), o = hotelEintrag(); if (!n || !h) return;
+  if (o) { if (o.name === n) return; benenne(o, n); await sichereMarke(o); } else if (h.halt) { merke(sk('hotel'), { ...h, name: n }); merke(sk('hotelOrt'), 'keins'); } else setzeHotel(await neuerHotelOrt(n, h));
+  toast('Gespeichert: ' + n);
+}
+function hotelKasten() {
+  const h = lies(sk('hotel'), null), o = hotelEintrag(), rest = hotels().filter(x => x !== o).sort((a, b) => b.am - a.am).slice(0, 6);
+  return `<div id="hotelBox"><h2>Hotel</h2>${h ? `<label for="hName" class="mut">Name deines aktuellen Hotels</label><div class="zeile"><input id="hName" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Name eingeben" value="${esc(o ? o.name : h.halt && h.name || '')}"><button data-h="name">Speichern</button></div><p class="mut">${h.halt ? `Lage: Station ${esc(ort(stadt, h.halt)?.name)}. Ohne genaue Lage steht es nicht auf der Karte.` : 'Nur auf diesem Handy gespeichert.'}</p><h3>Hotel gewechselt?</h3>` : '<p class="mut">Wo wohnst du? Bleibt nur auf diesem Handy.</p>'}
+  <div class="zeile"><button data-h="hier">Ich bin im ${h ? 'neuen ' : ''}Hotel</button><button data-h="karte">Auf der Karte setzen</button></div><div class="zeile"><button data-h="halt">Nächste Station wählen</button>${h ? '<button data-h="weg">Hotel entfernen</button>' : ''}</div>
+  ${rest.length ? `<p class="mut">${h ? 'Andere Hotels. ' : ''}Antippen macht es zu deinem aktuellen Hotel:</p>${rest.map(x => `<button class="liste" data-hja="${x.id}"><b>${esc(x.name)}</b></button>`).join('')}` : ''}</div>`;
+}
 function hotelWahl() {
   geh('vMehr'); $('hotelBox').scrollIntoView({ block: 'center' });
 }
@@ -211,7 +242,10 @@ $('q').oninput = zeichneTreffer;
 $('q').onkeydown = e => { if (e.key === 'Enter' && $('q').value.trim()) $('treffer').querySelector('[data-k]')?.click(); };
 $('treffer').onclick = e => {
   const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
-  if (suchFuer === 'hotel') { const o = k.startsWith('marke:') && ortVon(k); merke(sk('hotel'), o ? { name: 'Hotel', lat: o.lat, lon: o.lon } : { halt: k }); if (o) hotelAusStandort(); toast('Hotel gespeichert'); history.replaceState({ v: 'vStart' }, ''); return zeige('vStart'); }
+  if (suchFuer === 'hotel') {
+    const o = marken.find(o => 'marke:' + o.id === k); hotelName = true;
+    return behalteAltes(o, 100).then(async () => { if (o) { if (!M.istHotel(o)) { o.art = 'hotel'; await sichereMarke(o); } setzeHotel(o); } else { merke(sk('hotel'), { halt: k }); merke(sk('hotelOrt'), 'keins'); toast('Hotel gespeichert'); } history.back(); });
+  }
   if (suchFuer === 'start') { neuerStart(k); history.replaceState({ v: 'vRoute' }, ''); return zeige('vRoute'); }
   los(k);
 };
@@ -660,7 +694,11 @@ const marke = () => marken.find(o => o.id === offenId);
 const inStadt = o => hatOrt(o) && meter(o, { lat: stadt.mitte[0], lon: stadt.mitte[1] }) < 60000;
 const listen = () => [...new Set(marken.map(o => o.liste))].sort((a, b) => a.localeCompare(b, 'de'));
 const fehler = e => toast(e?.name === 'QuotaExceededError' ? 'Speicher voll. Bitte sichern und Fotos löschen.' : 'Speichern nicht möglich');
-async function sichereMarke(o) { o.geaendert = Date.now(); try { await M.sichere(o); } catch (e) { fehler(e); } }
+// Wer nur am Wort „Hotel“ im Namen erkannt wurde, bleibt auch mit neuem Namen ein Hotel
+const benenne = (o, n) => { if (M.istHotel(o)) o.art = 'hotel'; o.name = n; };
+async function sichereMarke(o) {
+  const h = lies(sk('hotel'), null); if (h && !h.halt && hatOrt(o) && lies(sk('hotelOrt'), null) === o.id) merke(sk('hotel'), { ...h, lat: o.lat, lon: o.lon }); // Lage des aktuellen Hotels geändert
+  o.geaendert = Date.now(); try { await M.sichere(o); } catch (e) { fehler(e); } }
 function oeffne(id) { offenId = id; geh('vMarke'); scrollTo(0, 0); }
 async function neueMarke(p) {
   const o = M.pruefe({ name: 'Ort vom ' + new Date().toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }), liste: p && !inStadt(p) ? 'Ohne Liste' : stadt.name, lat: p?.lat, lon: p?.lon });
@@ -675,6 +713,7 @@ function hierMerken() {
 $('kHier').onclick = hierMerken;
 async function setzePunkt(p) {
   if (setzen.startsWith('geld:')) { const id = setzen.slice(5); setzen = null; if (!B?.setzeOrt(id, p)) merke('geldorte', { ...lies('geldorte', {}), [id]: p }); ladeKasse(); geldEine(id); return male(); }
+  if (setzen === 'hotel') { setzen = null; await neuesHotel(p, 30); return history.back(); }
   const o = marken.find(o => o.id === setzen); setzen = null; if (o) { Object.assign(o, p); await sichereMarke(o); toast('Position gesetzt'); } history.back(); }
 const sicher = (b, t) => { if (b.dataset.sicher) return true; b.dataset.sicher = 1; b.textContent = t; b.classList.add('warn'); return false; }; // zweiter Tipp bestätigt
 
@@ -765,7 +804,7 @@ function zeichneMarke() {
   <details><summary>${hatOrt(o) ? 'Lage ändern' : 'Lage als Koordinaten eingeben'}</summary>${hatOrt(o) ? '<div class="zeile"><button data-m="setzen">Auf der Karte setzen</button><button data-m="gps">Mein Standort</button></div>' : ''}<label for="mPunkt">Koordinaten einfügen (in Google Maps lange auf den Ort tippen und die Zahlen kopieren)</label><input id="mPunkt" autocomplete="off" placeholder="13.7466, 100.5147" value="${hatOrt(o) ? o.lat + ', ' + o.lon : ''}"></details>
   <p class="mut">Speichert automatisch, nur auf diesem Handy.</p>`;
   zeichneFotos();
-  $('mName').onchange = e => { o.name = e.target.value.trim() || 'Ohne Namen'; sichereMarke(o); };
+  $('mName').onchange = e => { benenne(o, e.target.value.trim() || 'Ohne Namen'); sichereMarke(o); for (const b of document.querySelectorAll('#vMarke [data-art]')) b.setAttribute('aria-pressed', b.dataset.art === o.art); };
   $('mNotiz').oninput = e => { o.notiz = e.target.value; clearTimeout(tN); tN = setTimeout(() => { tN = 0; sichereMarke(o); }, 400); };
   $('mListe').onchange = e => { o.liste = e.target.value.trim() || 'Ohne Liste'; sichereMarke(o); };
   $('mListe').onfocus = e => e.target.select();
@@ -858,10 +897,10 @@ function zeichnePlan() {
 
 /* Mehr */
 function zeichneMehr() {
-  const h = lies(sk('hotel'), null), k = lies('kurs:' + stadt.waehrung.code, null);
+  const k = lies('kurs:' + stadt.waehrung.code, null);
   $('vMehr').innerHTML = `
   <h2>Personen</h2><div class="zeile"><button data-p="-1" aria-label="Weniger">−</button><div class="karte" style="text-align:center;margin:0" id="pZahl">${personen()}</div><button data-p="1" aria-label="Mehr">+</button></div>
-  <div id="hotelBox"><h2>Hotel</h2><p class="mut">${h ? (h.halt ? 'Gespeichert: bei ' + esc(ort(stadt, h.halt)?.name) : 'Gespeichert als Standort, nur auf diesem Handy.') : 'Am einfachsten direkt im Hotel antippen. Bleibt nur auf diesem Handy.'}</p><div class="zeile"><button data-h="hier">Ich bin im Hotel</button><button data-h="halt">Nächste Station wählen</button></div>${h ? '<div class="zeile"><button data-h="weg">Hotel entfernen</button></div>' : ''}</div>
+  ${hotelKasten()}
   <h2>Wechselkurs</h2><div class="zeile"><input id="kurs" inputmode="decimal" autocomplete="off" aria-label="${esc(stadt.waehrung.code)} für 1 Euro" placeholder="${esc(stadt.waehrung.code)} für 1 Euro" value="${k ? String(k.rate).replace('.', ',') : ''}"><button data-kurs>Tageskurs holen</button></div><p class="mut">${k ? esc(stadt.waehrung.code) + ' für 1 Euro, ' + (k.hand ? 'von Hand' : 'Tageskurs') + ' vom ' + new Date(k.am).toLocaleDateString('de-DE') : 'Ohne Kurs zeigt die App nur ' + esc(stadt.waehrung.code) + '.'}</p>
   <h2>Anzeige</h2><select id="farbWahl" aria-label="Hell oder dunkel">${[['auto', 'Wie das Handy'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map(([k, t]) => `<option value="${k}" ${lies('farbe', 'auto') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
   ${B && !/iPhone|iPad|iPod/.test(navigator.userAgent) ? '<h2>Schnelllink zur Kasse</h2><div class="zeile"><a class="haupt zweit" href="kasse/">Eigenes Symbol anlegen</a></div><p class="mut">Öffnet vom Startbildschirm direkt die Betragseingabe. Nur für Android.</p>' : ''}
@@ -873,15 +912,19 @@ function zeichneMehr() {
   ${stadt.umstieg ? `<details><summary>Quellen fürs Umsteigen</summary><p class="mut">Ausgänge, Gleise und Ebenen, Stand 31.12.2026. Nicht vor Ort geprüft.</p>${Object.values(stadt.umstieg.quellen).map(q => `<p><a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.name)}</a></p>`).join('')}</details>` : ''}
   <details><summary>Preisquellen</summary><table>${Object.values(stadt.tarife).filter(t => t.typ !== 'offen').map(t => `<tr><td>${esc(t.name)}</td><td>${tarifText(t)}</td><td>${t.quelle ? `<a href="${esc(t.quelle.url)}" target="_blank" rel="noopener">${esc(t.quelle.name)}</a>` : 'Richtwert, nicht beim Betreiber belegt'}</td></tr>`).join('')}</table></details>
   <details><summary>Lagedaten und Lizenz</summary><p class="mut">${esc(stadt.geodaten.text)}, ${esc(stadt.geodaten.lizenz)}, Stand ${new Date(stadt.geodaten.stand).toLocaleDateString('de-DE')}. <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">Lizenz</a>, <a href="${stadt.geodaten.quelle}" target="_blank" rel="noopener">Quelle</a>, <a href="staedte/${stadt.id}.json">Datendatei</a>.</p></details>`;
+  if ($('hName')) { $('hName').onchange = benenneHotel; if (hotelName) { $('hotelBox').scrollIntoView(); $('hName').focus({ preventScroll: true }); $('hName').select(); } } hotelName = false;
   $('farbWahl').onchange = e => { merke('farbe', e.target.value); farbe(); };
   $('kurs').onchange = () => { const v = +$('kurs').value.replace(',', '.'); if (v > 0) { merke('kurs:' + stadt.waehrung.code, { rate: v, am: Date.now(), hand: true }); zeichneMehr(); } else toast('Kurs ungültig'); };
   if ($('stadtWahl')) $('stadtWahl').onchange = e => { merke('stadt', e.target.value); location.href = location.pathname; };
 }
-$('vMehr').onclick = e => {
+$('vMehr').onclick = async e => {
   if (e.target.closest('[data-update]')) return sucheUpdate(true);
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.p) { merke('personen', Math.min(20, Math.max(1, personen() + +b.dataset.p))); $('pZahl').textContent = personen(); }
-  if (b.dataset.h === 'hier') { if (!pos || weitWeg() || pos.acc > 300) return toast(weitWeg() ? 'Du bist nicht in ' + stadt.name : 'Standort noch zu ungenau'); merke(sk('hotel'), { name: 'Hotel', lat: +pos.lat.toFixed(5), lon: +pos.lon.toFixed(5) }); toast('Hotel gespeichert'); hotelAusStandort(); zeichneMehr(); }
+  if (b.dataset.h === 'hier') { if (!pos || weitWeg() || pos.acc > 300) return toast(weitWeg() ? 'Du bist nicht in ' + stadt.name : 'Standort noch zu ungenau'); b.disabled = true; await neuesHotel({ lat: +pos.lat.toFixed(6), lon: +pos.lon.toFixed(6) }, 100); zeichneMehr(); }
+  if (b.dataset.h === 'name') benenneHotel();
+  if (b.dataset.h === 'karte') { geh('vKarte'); setzen = 'hotel'; zeichneKarte(); }
+  if (b.dataset.hja) { await behalteAltes(null, 0); setzeHotel(marken.find(o => o.id === b.dataset.hja)); zeichneMehr(); }
   if (b.dataset.h === 'halt') sucheAuf('hotel');
   if (b.dataset.h === 'weg') { localStorage.removeItem(K + sk('hotel')); if (lies(sk('hotelOrt'), null) === 'keins') localStorage.removeItem(K + sk('hotelOrt')); zeichneMehr(); }
   if ('kurs' in b.dataset) holeKurs(true);
