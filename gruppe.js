@@ -20,6 +20,15 @@ export function betragAus(s) {
 
 /* kurs: Einheiten der Währung für 1 Euro. Er steht im Eintrag, damit alle Handys dasselbe rechnen. */
 export const cent = e => e.waehrung === 'EUR' ? e.betrag : Math.round(e.betrag / e.kurs);
+/* Kartenzahlung: Die echte Abbuchung steckt im Kurs, so rechnen auch Handys richtig, die von der Karte nichts wissen. karte und abbuchung bleiben auf dem eigenen Handy. */
+export const kursAus = (betrag, abbuchung) => betrag / abbuchung;
+export const vorlaeufig = e => !!e.karte && e.typ === 'ausgabe' && !e.weg && e.waehrung !== 'EUR' && !e.abbuchung;
+/* Was eine Person selbst bezahlt hat, in Cent. Ohne Angabe zählt es als bar. */
+export function zahlarten(l, ich) {
+  const s = { bar: 0, karte: 0, vorlaeufig: 0 };
+  for (const e of l) if (!e.weg && e.typ === 'ausgabe' && e.zahler === ich) { s[e.karte ? 'karte' : 'bar'] += cent(e); if (vorlaeufig(e)) s.vorlaeufig += cent(e); }
+  return s;
+}
 /* regeln: [{ id, teile: { person: Hundertstel Prozent oder { fix: Cent } }, ab: Tag oder '' für alles, geaendert }]. Für einen Eintrag gilt die zuletzt festgelegte Aufteilung, die seinen Tag umfasst. */
 export const regelFuer = (tag, regeln = []) => regeln.filter(r => !r.ab || r.ab <= tag).sort((a, b) => Date.parse(a.geaendert) - Date.parse(b.geaendert) || (a.id < b.id ? -1 : 1)).at(-1) || null;
 /* Gewicht je Person, null heißt gleichmäßig. Sind nur einige beteiligt, zählt ihr Verhältnis untereinander. Tragen alle Beteiligten 0 %, wird gleichmäßig geteilt. */
@@ -108,6 +117,6 @@ export function pruefzahl(l, regeln = []) {
 }
 export function csv(l, name, regeln) {
   const q = v => { v = String(v ?? ''); if (/^[=+\-@\t]/.test(v) && !/^-?[\d,]+$/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }, z = c => (c / 100).toFixed(2).replace('.', ',');
-  const v = verteile(l, regeln), kopf = ['Datum', 'Uhrzeit', 'Typ', 'Notiz', 'Art', 'Betrag', 'Währung', 'Kurs', 'Euro', 'Gezahlt von', 'Für', 'Anteile in Euro', 'Eingetragen von', 'Nur für mich', 'Breite', 'Länge'];
-  return '\ufeff' + [kopf, ...l.filter(e => !e.weg).map(e => [e.tag, e.zeit, { zahlung: 'Rückzahlung', wechsel: 'Geldwechsel' }[e.typ] || 'Ausgabe', e.notiz, e.kat, z(e.betrag), e.waehrung, String(e.kurs).replace('.', ','), z(cent(e)), name(e.zahler), e.fuer.map(name).join(', '), e.typ === 'ausgabe' ? [...v.get(e.id)].map(([p, c]) => name(p) + ' ' + z(c)).join('; ') : '', name(e.autor), e.privat ? 'ja' : '', e.lat ?? '', e.lon ?? ''])].map(r => r.map(q).join(';')).join('\r\n');
+  const v = verteile(l, regeln), kopf = ['Datum', 'Uhrzeit', 'Typ', 'Notiz', 'Art', 'Betrag', 'Währung', 'Kurs', 'Euro', 'Gezahlt von', 'Für', 'Anteile in Euro', 'Eingetragen von', 'Nur für mich', 'Breite', 'Länge', 'Bezahlt mit'];
+  return '\ufeff' + [kopf, ...l.filter(e => !e.weg).map(e => [e.tag, e.zeit, { zahlung: 'Rückzahlung', wechsel: 'Geldwechsel' }[e.typ] || 'Ausgabe', e.notiz, e.kat, z(e.betrag), e.waehrung, String(Math.round(e.kurs * 1e6) / 1e6).replace('.', ','), z(cent(e)), name(e.zahler), e.fuer.map(name).join(', '), e.typ === 'ausgabe' ? [...v.get(e.id)].map(([p, c]) => name(p) + ' ' + z(c)).join('; ') : '', name(e.autor), e.privat ? 'ja' : '', e.lat ?? '', e.lon ?? '', vorlaeufig(e) ? 'Karte, Euro vorläufig' : e.karte ? 'Karte' : e.karte === false ? 'Bar' : ''])].map(r => r.map(q).join(';')).join('\r\n');
 }

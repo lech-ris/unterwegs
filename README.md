@@ -51,6 +51,7 @@ Sichtbar, sobald in `firebase-config.js` ein Projekt steht. Anmeldung anonym, Da
 - Einträge liegen zuerst auf dem Handy (`unterwegs:gruppe:<Code>`) und gelten erst nach Bestätigung des Servers als gesendet. Private Einträge werden nie gesendet.
 - Beträge sind ganze Hundertstel, der Kurs steht im Eintrag. Salden werden nie gespeichert, sondern überall aus den Einträgen gerechnet.
 - Anteile liegen als unveränderliche Dokumente in `anteile`: Teile in Hundertstel Prozent oder `{ fix: Cent }` (fester Gesamtbetrag, den Rest tragen die anderen), `ab` leer (gilt für alles) oder ein Tag. Es gilt die jüngste passende Festlegung, ohne Festlegung wird gleichmäßig geteilt.
+- Kartenzahlung: `karte` und `abbuchung` (Cent) liegen nur auf dem Handy und werden nie gesendet, die Regeln lassen sie nicht zu. Die Abbuchung wird als Kurs (Betrag durch Abbuchung) übertragen, damit alle Handys denselben Eurobetrag rechnen.
 - Geldwechsel ist ein privater Eintrag vom Typ `wechsel`. Er zählt nie als Ausgabe und setzt nur den Kurs für neue Ausgaben.
 - Jeder ändert nur eigene Einträge. Gelöschtes wird markiert. Der Gründer kann die ganze Gruppe löschen.
 - `kasse/` ist ein zweites Symbol für den Startbildschirm, das über `?kasse` direkt zum Betrag springt. Gleiche Adresse, gleicher Browser, gleiche Daten. Auf dem iPhone hätte es eigene Daten, dort wird es nicht angeboten.

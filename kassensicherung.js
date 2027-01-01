@@ -17,7 +17,7 @@ function eintrag(e) {
   if (e.typ === 'wechsel' && !(Number.isSafeInteger(e.eur) && e.eur > 0)) return null;
   const fotos = Array.isArray(e.fotos) ? e.fotos.filter(fotoId).slice(0, 50) : [];
   return { id: e.id, typ: e.typ, betrag: e.betrag, waehrung: e.waehrung, kurs: e.kurs, kat: text(e.kat, 40), notiz: text(e.notiz, 200), zahler: e.zahler, fuer: [...e.fuer], tag: e.tag, zeit: /^\d\d:\d\d$/.test(e.zeit) ? e.zeit : '', lat: p?.lat ?? null, lon: p?.lon ?? null,
-    ortTeilen: !!e.ortTeilen && !!p, privat: !!e.privat || e.typ === 'wechsel', autor: e.autor, weg: !!e.weg, offen: 0, ...(e.typ === 'wechsel' ? { eur: e.eur } : {}), ...(fotoId(e.quelle) ? { quelle: e.quelle } : {}), ...(zahl(e.genau) && p ? { genau: e.genau } : {}), ...(fotos.length ? { fotos } : {}) };
+    ortTeilen: !!e.ortTeilen && !!p, privat: !!e.privat || e.typ === 'wechsel', autor: e.autor, weg: !!e.weg, offen: 0, ...(e.typ === 'wechsel' ? { eur: e.eur } : {}), ...(fotoId(e.quelle) ? { quelle: e.quelle } : {}), ...(zahl(e.genau) && p ? { genau: e.genau } : {}), ...(fotos.length ? { fotos } : {}), ...(e.typ === 'ausgabe' && typeof e.karte === 'boolean' ? { karte: e.karte, ...(e.karte && Number.isSafeInteger(e.abbuchung) && e.abbuchung === cent(e) ? { abbuchung: e.abbuchung } : {}) } : {}) };
 }
 const anteil = a => {
   a = objekt(a); const t = Object.entries(objekt(a.teile)).filter(([p]) => kennung(p)).map(([p, x]) => [p, istFix(x) ? { fix: x.fix } : Number.isInteger(x) ? x : 0]);
@@ -46,7 +46,7 @@ export function fuehreZusammen(neu, da, uid) {
       if (e.privat && neu.ich !== g.ich) { if (!e.weg) fremd++; continue; }
       g.eintraege[e.id] = { ...e, ...(!e.privat && e.autor === g.ich ? { nachsenden: true } : {}) }; if (!e.weg) dazu++;
     } else if (!x.weg) {
-      const mehr = {}; if (!x.fotos?.length && e.fotos) mehr.fotos = e.fotos; if (x.lat == null && e.lat != null) Object.assign(mehr, { lat: e.lat, lon: e.lon }, e.genau != null ? { genau: e.genau } : {}); if (!x.quelle && e.quelle) mehr.quelle = e.quelle;
+      const mehr = {}; if (!x.fotos?.length && e.fotos) mehr.fotos = e.fotos; if (x.lat == null && e.lat != null) Object.assign(mehr, { lat: e.lat, lon: e.lon }, e.genau != null ? { genau: e.genau } : {}); if (!x.quelle && e.quelle) mehr.quelle = e.quelle; if (x.karte == null && e.karte) Object.assign(mehr, { karte: true }, e.abbuchung === cent(x) ? { abbuchung: e.abbuchung } : {});
       if (Object.keys(mehr).length) { Object.assign(x, mehr); ergaenzt++; }
     }
   }

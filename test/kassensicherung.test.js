@@ -30,3 +30,9 @@ test('Datei: keine Anmeldedaten, und „Verschicken“ ohne Kasse', async () => 
   assert.ok(!/geheim|geraete/.test(t)); const r = await liesDatei(new File([b], 's.json')); assert.equal(pruefe(r.kasse).gruppen.length, 1);
   assert.ok(!/kasse|belege/.test(await (await sicherung([])).text())); assert.equal((await liesDatei(new File([await sicherung([])], 's.json'))).kasse, null);
 });
+test('Zahlart bleibt in der Sicherung, eine unpassende Abbuchung nicht', () => {
+  const x = rund(g([e('eintrag1', { karte: true, abbuchung: 26 }), e('eintrag2', { karte: true, abbuchung: 99 }), e('eintrag3', { karte: 'ja' }), e('eintrag4', { karte: false })])).eintraege;
+  assert.deepEqual(['eintrag1', 'eintrag2', 'eintrag3', 'eintrag4'].map(i => [x[i].karte, x[i].abbuchung]), [[true, 26], [true, undefined], [undefined, undefined], [false, undefined]]);
+  const alt = rund(g([e('eintrag1', { karte: true, abbuchung: 26 }), e('eintrag2', { karte: true })])), r = fuehreZusammen(alt, g([e('eintrag1'), e('eintrag2', { karte: false })]));
+  assert.equal(r.g.eintraege.eintrag1.abbuchung, 26); assert.equal(r.g.eintraege.eintrag2.karte, false); assert.equal(r.ergaenzt, 1);
+});

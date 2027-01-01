@@ -84,3 +84,12 @@ test('Zufällige feste Beträge: geht auf, ist unabhängig von der Reihenfolge, 
     if (F <= summe) for (const p of fix) assert.equal(K.get(p), teile[p].fix); else assert.equal(fix.reduce((a, p) => a + K.get(p), 0), summe);
   }
 });
+test('Kartenzahlung: Abbuchung kommt über den Kurs auf den Cent genau an', () => {
+  for (let i = 1; i < 20000; i++) { const b = (i * 7919) % 9000000 + 1, a = (i * 104729) % 300000 + 1; assert.equal(R.cent({ waehrung: 'THB', betrag: b, kurs: JSON.parse(JSON.stringify(R.kursAus(b, a))) }), a); }
+  assert.equal(R.cent({ waehrung: 'THB', betrag: -37500, kurs: R.kursAus(-37500, -1000) }), -1000);
+});
+test('Bar und Karte getrennt, vorläufig nur ohne Abbuchung', () => {
+  const k = (id, o) => ({ id, typ: 'ausgabe', waehrung: 'THB', kurs: 40, betrag: 4000, zahler: 'a', fuer: ['a'], ...o });
+  const l = [k('1'), k('2', { karte: true }), k('3', { karte: true, abbuchung: 100 }), k('4', { karte: true, zahler: 'b' }), k('5', { karte: true, weg: true }), k('6', { typ: 'wechsel' }), k('7', { waehrung: 'EUR', karte: true })];
+  assert.deepEqual(R.zahlarten(l, 'a'), { bar: 100, karte: 4200, vorlaeufig: 100 }); assert.deepEqual(l.filter(R.vorlaeufig).map(e => e.id), ['2', '4']);
+});
