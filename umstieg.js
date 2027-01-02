@@ -6,7 +6,21 @@ const mitNr = (st, h, linie) => [h.name, nummer(st, h, linie)].filter(Boolean).j
 const gleis = (st, h, s, pos) => st.umstieg?.gleise.find(g => g.station === h.id && g.linie === s.linie && (g.pos == null || g.pos === pos) && (g.r == null || g.r === s.r));
 
 /** Belegte Gleisnummer beim Einsteigen in diese Fahrt, sonst leer. */
-export const gleisNr = (st, s) => s.verkehr === 'bahn' && gleis(st, s.von, s, s.pos?.[0])?.gleis || '';
+export const gleisNr = (st, s) => s.verkehr === 'bahn' && (gleis(st, s.von, s, s.pos?.[0])?.gleis || st.umstieg?.gleisreihen?.find(x => x.linie === s.linie && x.stationen.includes(s.von.id))?.[s.r === 1 ? 'hin' : 'rueck']) || '';
+
+const bahnhof = (st, h, linie) => st.umstieg?.bahnhoefe?.find(b => b.linien.includes(linie) && b.stationen.includes(h.id));
+/** Liegt die Station über der Straße oder unter der Erde? Hilft beim Suchen des Eingangs. */
+export const lage = (st, s) => ({ hoch: '↑ Über der Straße, Aufgang suchen', tief: '↓ Unter der Erde, Abgang suchen' })[s?.verkehr === 'bahn' && bahnhof(st, s.von, s.linie)?.lage] || '';
+/** Vom Eingang zum richtigen Bahnsteig. drin: schon hinter der Sperre. zeilen: [Überschrift, Text]. */
+export function zugang(st, s, drin) {
+  const b = s.verkehr === 'bahn' && bahnhof(st, s.von, s.linie); if (!b) return [];
+  const g = gleisNr(st, s), zu = g ? `Gleis ${g}` : `„${s.richtung}“`, tief = b.lage === 'tief', zeilen = [];
+  const E = n => `${n}. ${tief ? 'UG' : 'Etage'}`, genau = gleis(st, s.von, s, s.pos?.[0])?.etage;
+  if (!drin && b.kasse) zeilen.push(['Etagen', `Kasse ${E(b.kasse)}, Bahnsteig ${E(genau || String(b.steig).replace(' und', '. oder'))}`]);
+  const z = !drin && st.umstieg.zahlen?.find(x => x.linien.includes(s.linie)); if (z) zeilen.push(['Zahlen', z.text]);
+  zeilen.push(['Bahnsteig', { seite: `Nach der Sperre die Treppe zu ${zu}`, mitte: `Einer für beide Richtungen, dort Seite ${zu}`, stapel: genau ? `${E(genau)}, ${zu}` : `Eigene Etage je Richtung, Rolltreppe zu ${zu}`, einzeln: `Ein Gleis für beide Richtungen, am Zug auf „${s.richtung}“ achten` }[b.art]]);
+  return zeilen;
+}
 
 /** Umstieg vor der Fahrt mit Nummer i, sonst null. zeilen: [Überschrift, Text]. */
 export function umstieg(st, schritte, i) {
@@ -38,7 +52,12 @@ export function umstieg(st, schritte, i) {
   }
   zeilen.push(['Weg', weg]);
   zeilen.push([bahn ? 'Schild' : 'Boot', bahn ? `${gleisNr(st, b) && !weg.includes('Gleis') ? `Gleis ${gleisNr(st, b)}, ` : ''}${b.name}, Richtung ${b.richtung}` : `${b.erkennen || b.name}, Richtung ${b.richtung}`]);
-  zeilen.push(['Ticket', gilt ? 'Nicht durch die Sperre raus, dein Ticket gilt weiter' : bahn ? `Neues Ticket kaufen, bis ${mitNr(st, ticketBis(st, schritte, i).nach, ticketBis(st, schritte, i).linie)}` : st.tarife[st.linien[b.linie].tarif].preis === 0 ? 'Dieses Boot kostet nichts' : 'Das Boot zahlst du extra']);
+  const karte = st.umstieg?.zahlen?.find(z => z.linien.includes(b.linie))?.kurz;
+  zeilen.push(['Ticket', gilt ? 'Nicht durch die Sperre raus, dein Ticket gilt weiter' : bahn ? `Neues Ticket kaufen, bis ${mitNr(st, ticketBis(st, schritte, i).nach, ticketBis(st, schritte, i).linie)}${karte ? `. ${karte}` : ''}` : st.tarife[st.linien[b.linie].tarif].preis === 0 ? 'Dieses Boot kostet nichts' : 'Das Boot zahlst du extra']);
+  // Ist der Weg mit Ebene und Gleis belegt, braucht es den Bahnsteig nicht noch einmal
+  if (bahn && !/Ebene|gegenüber/.test(kurz)) zeilen.push(...zugang(st, b, gilt).filter(z => z[0] !== 'Zahlen'));
+  // In der Reihenfolge, in der man es braucht: hinkommen, bezahlen, richtiger Bahnsteig
+  const rang = ['Aussteigen', 'Weg', 'Etagen', 'Ticket', 'Bahnsteig', 'Schild', 'Boot']; zeilen.sort((x, y) => rang.indexOf(x[0]) - rang.indexOf(y[0]));
   const erster = st.halte[b.ids?.[1]];
   if (erster) zeilen.push(['Richtig, wenn', `als nächster Halt ${mitNr(st, erster, b.linie)} kommt`]);
   return { ort: aus.name, fuss: !!fuss, von: ia, pruef: erster ? `Richtig, wenn als nächster Halt ${mitNr(st, erster, b.linie)} kommt` : '', farbe: b.farbe, gilt, kurz: `${kurz}, ${gilt ? 'Ticket gilt weiter' : 'neu zahlen'}`, zeilen };

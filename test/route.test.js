@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, fahrtGrad, etappen, nummer, ticketBis } from '../route.js';
-import { umstieg, gleisNr } from '../umstieg.js';
+import { umstieg, gleisNr, zugang, lage } from '../umstieg.js';
 
 const st = JSON.parse(fs.readFileSync(new URL('../staedte/bangkok.json', import.meta.url)));
 const n = netz(st), tags = { tag: 'weekday', min: 660 };
@@ -155,5 +155,11 @@ test('Umsteigen: Ebene, Ausgang und Ticket stimmen, ohne Beleg nur Schilder', ()
   const bw = U('r_siam', 'r_laksong').find(u => u.ort === 'Bang Wa'); assert.match(z(bw, 'Weg'), /3 oder 4/); assert.match(z(bw, 'Schild'), /^Gleis 1, .*Lak Song/);
   const ab = (a, b) => { const s = r(a, b, mittag)[0].schritte.find(x => x.art === 'fahrt'); return [s.richtung, gleisNr(st, s)]; };
   assert.deepEqual(ab('r_watmangkon', 'r_sukhumvit_mrt'), ['Tha Phra (über Tao Poon)', '2']); assert.deepEqual(ab('r_watmangkon', 'r_sanamchai'), ['Lak Song', '']); assert.equal(ab('r_bangwa', 'r_siam')[1], '4');
+  const weg = (a, b) => { const s = r(a, b, mittag)[0].schritte.find(x => x.art === 'fahrt'); return [Object.fromEntries(zugang(st, s)), Object.fromEntries(zugang(st, s, true)), lage(st, s)]; };
+  const [asok, drin, oben] = weg('r_asok_bts', 'r_siam'); assert.equal(asok.Etagen, 'Kasse 1. Etage, Bahnsteig 2. Etage'); assert.match(asok.Bahnsteig, /Gleis 2/); assert.match(asok.Zahlen, /Automat/); assert.deepEqual(Object.keys(drin), ['Bahnsteig']); assert.match(oben, /Über der Straße/);
+  const [hl, , unten] = weg('r_hualam_mrt', 'r_sukhumvit_mrt'); assert.equal(hl.Etagen, 'Kasse 1. UG, Bahnsteig 2. UG'); assert.match(hl.Bahnsteig, /^Einer für beide.*„Tha Phra/); assert.match(unten, /Unter der Erde/);
+  const [wm] = weg('r_watmangkon', 'r_sanamchai'); assert.equal(wm.Etagen, undefined); assert.match(wm.Bahnsteig, /^Eigene Etage.*„Lak Song“/);
+  const sm = weg('r_siam', 'r_asok_bts')[0]; assert.match(sm.Etagen, /Bahnsteig 2\. Etage/); assert.match(sm.Bahnsteig, /^2\. Etage, Gleis 1/);
+  for (const b of [...st.umstieg.bahnhoefe, ...st.umstieg.gleisreihen]) { assert.ok(st.umstieg.quellen[b.quelle]); for (const h of b.stationen) for (const l of b.linien || [b.linie]) assert.ok(st.halte[h] && (b.linien?.length > 1 || st.linien[l].halte.some(x => x[0] === h)), h + l); }
   for (const u of [...st.umstieg.ausgaenge, ...st.umstieg.gleise]) { assert.ok(st.umstieg.quellen[u.quelle], u.station); assert.ok(st.halte[u.station]); if (u.ziel) assert.ok(st.wege.some(w => w.includes(u.station) && w.includes(u.ziel)), u.ziel); }
 });

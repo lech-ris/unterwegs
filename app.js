@@ -3,7 +3,7 @@ import * as G from './kasse.js';
 import { kassenbuch } from './kassenbuch.js';
 import firebase from './firebase-config.js';
 import { meter, peilung, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, etappen, nummer, ticketBis, uhr, netz, ort, routen } from './route.js';
-import { umstieg, gleisNr } from './umstieg.js';
+import { umstieg, gleisNr, zugang, lage } from './umstieg.js';
 import { hilfe } from './hilfe.js';
 import * as Z from './notizen.js';
 import { bild as belegBild } from './belege.js';
@@ -326,12 +326,14 @@ function zeichneRoute() {
     }
     let kopf, unten, extra = '';
     if (s.art === 'bord') { kopf = `<strong>An Bord bleiben bis ${esc(z.name)}${nr(z)}</strong>`; unten = `${live != null ? m(live) + ' Luftlinie, ' : ''}${minuten(s.min)}`; extra = '<p class="mut">Frag, ob dein Boot dort hält. Der Preis für dieses Boot ist nicht eingerechnet.</p>'; }
-    else if (s.art === 'fuss') { kopf = `<strong>Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}${z.id ? nr(z, r.schritte[i + 1]?.linie) : ''}</strong>`; unten = `${live != null ? m(live) + ' Luftlinie, ' : s.grad == null ? '' : nachH(s.grad) + ', '}${minuten(s.min)}`; }
+    else if (s.art === 'fuss') { kopf = `<strong>Zu Fuß: ${esc(z.id ? haltName(z) : z.name)}${z.id ? nr(z, r.schritte[i + 1]?.linie) : ''}</strong>`; unten = `${live != null ? m(live) + ' Luftlinie, ' : s.grad == null ? '' : nachH(s.grad) + ', '}${minuten(s.min)}`; const l = an && lage(stadt, r.schritte[i + 1]); if (l) extra = `<p class="lage">${l}</p>`; }
     else {
       const zahl = s.stationen ? ` (${s.stationen === 1 ? '1 Station' : s.stationen + ' Stationen'})` : '';
       kopf = `<span class="mut">${esc(s.name)}${an && s.erkennen ? ' · ' + esc(s.erkennen) : ''}</span><strong>${s.grad == null ? '' : gross(nachH(s.grad)) + ', '}Richtung ${esc(s.richtung)}</strong>${an ? `<p>Einsteigen: ${esc(s.von.name)}${nr(s.von, s.linie)}${gleisNr(stadt, s) ? `, <b>Gleis ${gleisNr(stadt, s)}</b>` : ''}<br>Aussteigen: <b>${esc(s.nach.name)}</b>${nr(s.nach, s.linie)}${zahl}</p>` : `<p>Von ${esc(s.von.name)}${nr(s.von, s.linie)} bis <b>${esc(s.nach.name)}</b>${nr(s.nach, s.linie)}${zahl}</p>`}`;
       unten = `${minuten(s.min)} Fahrt, ${s.preis?.drin ? 'im Preis enthalten' : geld(s.preis)}`; const t = ticketBis(stadt, r.schritte, i); if (t !== s && !s.preis?.drin) unten += `. Ein Ticket bis ${esc(t.nach.name)}`;
       if (s.verkehr === 'boot' && s.letzte && !r.egal) unten += `. Letzte Abfahrt hier laut Plan ca. ${hhmm(s.letzte)}`;
+      // Beim ersten Einsteigen den Weg zum Bahnsteig zeigen, beim Umsteigen steht er schon in der Karte „Umsteigen“
+      const zu = an && !um ? zugang(stadt, s) : []; if (zu.length) extra += `<dl class="um">${zu.map(([t, x]) => `<dt>${t}</dt><dd>${esc(x)}</dd>`).join('')}</dl>`;
       if (live != null) extra += `<p class="live">Noch ${m(live)} Luftlinie bis zum Ausstieg${live < 700 ? ', gleich aussteigen' : ''}</p>`;
       if (s.unsicher) extra += '<p class="warn">Fahrzeiten nicht bestätigt. Am Anleger fragen.</p>';
     }
@@ -909,7 +911,7 @@ function zeichneMehr() {
   ${staedte.length > 1 ? `<h2>Stadt</h2><select id="stadtWahl">${staedte.map(s => `<option value="${esc(s.id)}" ${s.id === stadt.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
   <h2>Version</h2><p id="stand" class="mut">${version ? 'Stand ' + version.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr' : 'Stand nicht lesbar'}</p><div class="zeile"><button data-update>Jetzt aktualisieren</button></div>
   <h2>Gut zu wissen</h2><ul class="mut" style="padding-left:20px">${stadt.hinweise.map(x => `<li>${esc(x)}</li>`).join('')}<li>Dein Standort bleibt auf dem Handy. Erst „Google Maps öffnen“ führt zu Google.</li><li>Private Ausgaben bleiben auf diesem Handy. Niemand sonst sieht sie, auch nicht, wenn du die App weitergibst.</li>${B ? '<li>Was du in der Kasse für die Gruppe einträgst, liegt bei Google Firebase und ist für alle in der Gruppe sichtbar.</li>' : ''}</ul>
-  ${stadt.umstieg ? `<details><summary>Quellen fürs Umsteigen</summary><p class="mut">Ausgänge, Gleise und Ebenen, Stand 31.12.2026. Nicht vor Ort geprüft.</p>${Object.values(stadt.umstieg.quellen).map(q => `<p><a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.name)}</a></p>`).join('')}</details>` : ''}
+  ${stadt.umstieg ? `<details><summary>Quellen für Stationen und Umsteigen</summary><p class="mut">Ausgänge, Gleise, Etagen und Bezahlen, Stand 02.01.2027. Nicht vor Ort geprüft. Gleise aus OpenStreetMap: Die Richtung ist aus der Lage der Bahnsteige abgeleitet.</p>${Object.values(stadt.umstieg.quellen).map(q => `<p><a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.name)}</a></p>`).join('')}</details>` : ''}
   <details><summary>Preisquellen</summary><table>${Object.values(stadt.tarife).filter(t => t.typ !== 'offen').map(t => `<tr><td>${esc(t.name)}</td><td>${tarifText(t)}</td><td>${t.quelle ? `<a href="${esc(t.quelle.url)}" target="_blank" rel="noopener">${esc(t.quelle.name)}</a>` : 'Richtwert, nicht beim Betreiber belegt'}</td></tr>`).join('')}</table></details>
   <details><summary>Lagedaten und Lizenz</summary><p class="mut">${esc(stadt.geodaten.text)}, ${esc(stadt.geodaten.lizenz)}, Stand ${new Date(stadt.geodaten.stand).toLocaleDateString('de-DE')}. <a href="${stadt.geodaten.url}" target="_blank" rel="noopener">Lizenz</a>, <a href="${stadt.geodaten.quelle}" target="_blank" rel="noopener">Quelle</a>, <a href="staedte/${stadt.id}.json">Datendatei</a>.</p></details>`;
   if ($('hName')) { $('hName').onchange = benenneHotel; if (hotelName) { $('hotelBox').scrollIntoView(); $('hName').focus({ preventScroll: true }); $('hName').select(); } } hotelName = false;
