@@ -1,11 +1,11 @@
 {
- "am": "2027-01-02T09:51Z",
+ "am": "2027-01-02T14:39Z",
  "dateien": {
   "./": "1f1f93a16bbbb27a",
   "app.css": "81e893cdd912ad77",
-  "app.js": "eb40a0c384350436",
+  "app.js": "64ad50b9205b8ef4",
   "route.js": "bb77e198707e1025",
-  "umstieg.js": "04e3af3ef378c7da",
+  "umstieg.js": "bc3a7895c6078611",
   "marken.js": "8bb1152d8b231e83",
   "kasse.js": "260eb0b447b32fe8",
   "kassenbuch.js": "9ee9456ffc406dec",
@@ -29,7 +29,7 @@
   "icon-192.png": "a84cfbfb6abac475",
   "icon-512.png": "a5b13eb483546213",
   "staedte/liste.json": "4b4b2dedfd765448",
-  "staedte/bangkok.json": "63df825c3c647ab5",
+  "staedte/bangkok.json": "0570c4999d9abe62",
   "staedte/bangkok-karte.json": "113f1a88cfa8d01b"
  }
 }

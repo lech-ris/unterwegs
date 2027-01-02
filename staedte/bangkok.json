@@ -291,6 +291,7 @@
    {"station": "r_latphrao", "linie": "mrt_blau", "ausgang": "4", "quelle": "rent"}
   ],
   "gleisreihen": [
+   {"linie": "mrt_blau", "hin": "1", "rueck": "2", "muster": true, "stationen": ["r_bangpho_mrt", "r_bangsue", "r_kamphaengphet", "r_phahonyothin", "r_latphrao", "r_ratchadaphisek", "r_sutthisan", "r_huaikhwang", "r_culture", "r_phram9", "r_phetchaburi", "r_sukhumvit_mrt", "r_qsncc", "r_khlongtoei", "r_lumphini", "r_silom_mrt", "r_hualam_mrt", "r_watmangkon", "r_samyot", "r_sanamchai", "r_itsaraphap"], "quelle": "muster"},
    {"linie": "mrt_blau", "hin": "1", "rueck": "2", "stationen": ["r_charan13", "r_faichai", "r_bangkhunnon", "r_bangyikhan", "r_sirindhorn", "r_bangphlat", "r_bango", "r_taopoon", "r_bangphai", "r_phetkasem48", "r_phasicharoen", "r_bangkhae", "r_laksong"], "quelle": "osm"},
    {"linie": "bts_silom", "hin": "3", "rueck": "4", "stationen": ["r_national", "r_chongnonsi", "r_saintlouis", "r_krungthon", "r_wongwianyai", "r_phonimit", "r_talatphlu", "r_wutthakat"], "quelle": "osm"},
    {"linie": "bts_sukhumvit", "hin": "1", "rueck": "2", "stationen": ["r_khukhot", "r_yaekkorporaor", "r_royalthaiairforcemuseum", "r_bhumiboladulyadejhospital", "r_saphanmai", "r_saiyud", "r_phahonyothin59", "r_11thinfantryregiment", "r_bangbua", "r_royalforestdepartment", "r_kasetsartuniversity", "r_senanikhom", "r_ratchayothin", "r_phahonyothin24", "r_mochit", "r_saphankhwai", "r_ari", "r_sanampao", "r_victory", "r_phayathai", "r_chitlom", "r_phloenchit", "r_nana_bts", "r_asok_bts", "r_phromphong", "r_ekkamai", "r_phrakhanong", "r_onnut", "r_bangchak", "r_punnawithi", "r_udomsuk", "r_bangna", "r_bearing", "r_puchao"], "quelle": "osm"}
@@ -316,6 +317,8 @@
    {"linien": ["bts_sukhumvit", "bts_silom"], "text": "Ticket an Automat oder Schalter, Bankkarte an der Sperre geht nicht", "quelle": "emv2"}
   ],
   "gleise": [
+   {"station": "r_samyan", "linie": "mrt_blau", "r": 1, "gleis": "1", "quelle": "ort"},
+   {"station": "r_samyan", "linie": "mrt_blau", "r": -1, "gleis": "2", "muster": true, "quelle": "muster"},
    {"station": "r_bangwa", "linie": "mrt_blau", "r": 1, "gleis": "1", "quelle": "bw"},
    {"station": "r_bangwa", "linie": "mrt_blau", "r": -1, "gleis": "2", "quelle": "bw"},
    {"station": "r_bangwa", "linie": "bts_silom", "r": -1, "gleis": "4", "quelle": "bw"},
@@ -331,6 +334,8 @@
    {"station": "r_taopoon", "linie": "mrt_lila", "ebene": 4, "quelle": "rent"}
   ],
   "quellen": {
+   "ort": {"name": "Vor Ort gesehen am 02.01.2027: Sam Yan, Gleis 1 Richtung Lak Song"},
+   "muster": {"name": "„Wohl Gleis …“ bei der Blauen Linie: abgeleitet, weil Gleis 1 an allen belegten Halten Richtung Lak Song fährt"},
    "osm": {"name": "OpenStreetMap, Bahnsteige mit Gleisnummer (über Overture Maps, 16.12.2026)", "url": "https://www.openstreetmap.org/copyright"},
    "mrta": {"name": "MRT-Behörde MRTA, Aufbau der U-Bahnhöfe", "url": "https://mrta.co.th/en/chaloem-ratchamongkhon-line"},
    "btsw": {"name": "Wikipedia, BTS Skytrain (Aufbau der Stationen)", "url": "https://en.wikipedia.org/wiki/BTS_Skytrain"},

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { netz, ort, routen, uhr, ueberFluss, hatOrt, nahe, aufWasser, abfahrten, bootsweg, verlauf, fahrtGrad, etappen, nummer, ticketBis } from '../route.js';
-import { umstieg, gleisNr, zugang, lage } from '../umstieg.js';
+import { umstieg, gleisText, zugang, lage } from '../umstieg.js';
 
 const st = JSON.parse(fs.readFileSync(new URL('../staedte/bangkok.json', import.meta.url)));
 const n = netz(st), tags = { tag: 'weekday', min: 660 };
@@ -153,8 +153,9 @@ test('Umsteigen: Ebene, Ausgang und Ticket stimmen, ohne Beleg nur Schilder', ()
   const gold = U('r_siam', 'r_charoennakhon').find(u => u.ort === 'Krung Thon Buri'); assert.match(z(gold, 'Weg'), /Schildern/); assert.match(z(gold, 'Ticket'), /Neues Ticket.*G2/);
   assert.match(z(U('r_siam', 'b_ratchawong').find(u => u.ort === 'Saphan Taksin'), 'Weg'), /^Ausgang 2 /);
   const bw = U('r_siam', 'r_laksong').find(u => u.ort === 'Bang Wa'); assert.match(z(bw, 'Weg'), /3 oder 4/); assert.match(z(bw, 'Schild'), /^Gleis 1, .*Lak Song/);
-  const ab = (a, b) => { const s = r(a, b, mittag)[0].schritte.find(x => x.art === 'fahrt'); return [s.richtung, gleisNr(st, s)]; };
-  assert.deepEqual(ab('r_watmangkon', 'r_sukhumvit_mrt'), ['Tha Phra (über Tao Poon)', '2']); assert.deepEqual(ab('r_watmangkon', 'r_sanamchai'), ['Lak Song', '']); assert.equal(ab('r_bangwa', 'r_siam')[1], '4');
+  const ab = (a, b) => { const s = r(a, b, mittag)[0].schritte.find(x => x.art === 'fahrt'); return [s.richtung, gleisText(st, s)]; };
+  assert.deepEqual(ab('r_watmangkon', 'r_sukhumvit_mrt'), ['Tha Phra (über Tao Poon)', 'Gleis 2']); assert.deepEqual(ab('r_watmangkon', 'r_sanamchai'), ['Lak Song', 'wohl Gleis 1']); assert.equal(ab('r_bangwa', 'r_siam')[1], 'Gleis 4');
+  assert.deepEqual(ab('r_samyan', 'r_watmangkon'), ['Lak Song', 'Gleis 1']); assert.deepEqual(ab('r_samyan', 'r_sukhumvit_mrt'), ['Tha Phra (über Tao Poon)', 'wohl Gleis 2']); assert.equal(ab('r_chatuchak', 'r_hualam_mrt')[1], '');
   const weg = (a, b) => { const s = r(a, b, mittag)[0].schritte.find(x => x.art === 'fahrt'); return [Object.fromEntries(zugang(st, s)), Object.fromEntries(zugang(st, s, true)), lage(st, s)]; };
   const [asok, drin, oben] = weg('r_asok_bts', 'r_siam'); assert.equal(asok.Etagen, 'Kasse 1. Etage, Bahnsteig 2. Etage'); assert.match(asok.Bahnsteig, /Gleis 2/); assert.match(asok.Zahlen, /Automat/); assert.deepEqual(Object.keys(drin), ['Bahnsteig']); assert.match(oben, /Über der Straße/);
   const [hl, , unten] = weg('r_hualam_mrt', 'r_sukhumvit_mrt'); assert.equal(hl.Etagen, 'Kasse 1. UG, Bahnsteig 2. UG'); assert.match(hl.Bahnsteig, /^Einer für beide.*„Tha Phra/); assert.match(unten, /Unter der Erde/);
